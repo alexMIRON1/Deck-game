@@ -9,5 +9,18 @@
   },
   "enabledPlugins": {
     "godot-prompter@skillsmith": true
+  },
+  "hooks": {
+    "PostToolUse": [
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash \"$CLAUDE_PROJECT_DIR/.claude/hooks/pr-review-reminder.sh\""
+          }
+        ]
+      }
+    ]
   }
 }
