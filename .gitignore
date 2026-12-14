@@ -1,0 +1,5 @@
+# Godot 4 files that are made automatically and should not go to GitHub
+.godot/
+/android/
+*.tmp
+export_presets.cfg
