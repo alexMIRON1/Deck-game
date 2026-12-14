@@ -18,4 +18,4 @@ You should see a dark window with the text "Deck Game - Battle".
 - `assets/placeholder/` - simple stand-in pictures until real art
 - `tools/` - helper scripts (`check_rules.sh` checks the code for errors)
 
-Rules for writing code in this project are in `CLAUDE.md`.
+Rules for working with Claude are in `CLAUDE.md`; code rules are in `docs/code-style.md`.
