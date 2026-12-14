@@ -1,5 +1,14 @@
-# Godot 4 files that are made automatically and should not go to GitHub
+# Made by Godot automatically
 .godot/
 /android/
 *.tmp
+
+# Export settings and secrets: never commit
 export_presets.cfg
+*.keystore
+*.jks
+*.p12
+.env
+
+# Design briefs stay out of the repo
+*.docx

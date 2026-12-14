@@ -10,27 +10,33 @@ Solo pet project by Oleksandr, built together with Claude, about 1 hour a day.
 ## How to talk to Oleksandr
 
 - Plain, simple language. No jargon; if a technical word is needed, explain it in a few words.
-- He is not a programmer by default: always say exactly what to click and what he should see.
-- After each step, give a short test list (3–5 checks) he can do in Godot.
+- Always say exactly what to click and what he should see.
 - Keep replies short. Lead with the result.
 
 ## Tech
 
-- Engine: **Godot 4.7.2**, language: **GDScript** (typed: `var x: int`, `-> void`).
-- Renderer: GL Compatibility (works on PC, Android, iPhone).
+- Engine: **Godot 4.7.2**, language: **GDScript**. Renderer: GL Compatibility (PC, Android, iPhone).
 - Code, file names, commits and in-game text in **English**. In-game text goes through
   Godot localization later (`tr()`), so keep UI strings easy to find.
-- Controls must work with a mouse and a finger: big tap targets, no hover-only actions,
-  no right-click-only actions.
+- Controls must work with a mouse and a finger: big tap targets, no hover-only or
+  right-click-only actions.
 - Characters, classes and abilities are **data** (Godot `Resource` files in `data/`),
   so new ones are added without code changes.
 
-## Folders
+## Code style
 
-- `scenes/` — game screens (`battle.tscn` is the main scene)
-- `scripts/` — GDScript code
-- `data/` — character and class resources (from step 5)
-- `.godot/` — made by Godot automatically, never commit it
+All code rules (GDScript style, typing, signals, autoloads, randomness and input) are in
+@docs/code-style.md
+
+## Project layout
+
+- `scenes/` (`.tscn`, one folder per feature, e.g. `scenes/battle/`), `scripts/` (mirrors
+  `scenes/`; `scripts/autoload/` for globals), `data/`, `assets/placeholder/`.
+- Placeholders first (Polygon2D, ColorRect, `_draw()`). No final art until phase one is
+  done and combat is fun.
+- Commit the `.uid` files Godot makes next to scripts, and the `.import` files next to
+  imported assets. Never commit `.godot/`.
+- `export_presets.cfg` is gitignored. Never commit keystores, passwords or API keys.
 
 ## Game decisions so far (14 Dec 2026)
 
@@ -55,30 +61,60 @@ Solo pet project by Oleksandr, built together with Claude, about 1 hour a day.
 8. Make it readable (info panel, turn banner, combat log)
 9. Play, tune, decide if it is fun
 
-## How we work
+## Feedback loop
 
-- Code reaches Oleksandr through this GitHub repo. Claude commits and pushes to `main`;
-  Oleksandr clicks **Fetch origin → Pull origin** in GitHub Desktop, then opens Godot.
-  Folder on his PC: `D:\Deck game`.
-- Keep each change small enough to test in one session.
-- Before handing code over, run it in headless Godot 4.7.2 and fix every error:
+- If a `godot` binary is on PATH where Claude runs, use it. In Claude's cloud sessions
+  it usually is not, but Godot can be downloaded there (github.com is reachable):
   ```
   curl -sSL -o /tmp/godot.zip https://github.com/godotengine/godot/releases/download/4.7.2-stable/Godot_v4.7.2-stable_linux.x86_64.zip
-  unzip -o -q /tmp/godot.zip -d /tmp/godot
-  /tmp/godot/Godot_v4.7.2-stable_linux.x86_64 --headless --path . --import
-  /tmp/godot/Godot_v4.7.2-stable_linux.x86_64 --headless --path . --quit-after 30
+  unzip -o -q /tmp/godot.zip -d /tmp/godot && export GODOT=/tmp/godot/Godot_v4.7.2-stable_linux.x86_64
   ```
-  For logic, a small `extends SceneTree` script run with `-s` can call functions directly.
-  Do not commit throwaway test scripts unless they are real tests.
-- Commit messages: short summary of what changed in the game, e.g. "Step 3: turns and attack".
+  Then run `GODOT=... tools/check_rules.sh` (imports the project headless, checks every
+  script, and checks the hard rules). On Windows, point `GODOT` at the `_console.exe` build.
+  If Godot cannot run, say so; the developer runs it.
+- After each change, state exactly: what to run (F5, or F6 on which scene), what to look
+  for (3–5 checks), and what to report back (Output panel text, how it feels).
+- Prefer small, testable steps. When a change fails, ask for the Output/Debugger text
+  before guessing.
+- Scenes: prefer giving the developer editor steps for building scene trees (add node,
+  attach script, set property), and Claude writes the scripts. Hand-written `.tscn` files
+  only for tiny scenes: `uid=` and `ExtResource` ids are a common source of breakage.
+  Godot rewrites `.tscn` and `project.godot` on save, so re-read the saved file before
+  editing it again.
+
+## Code review
+
+- When the developer asks to review a PR or diff, use the `godot-prompter:godot-code-review`
+  skill if installed. If it is not, say so and review against this file's rules instead.
+- Before asking to push (once per branch, not per small change), spawn a separate review
+  agent (a fresh subagent, not the one that wrote the code) to review the branch diff.
+  Also do this after any change that touches the hard technical rules (RNG through `Rng`,
+  input through `InputSetup`, no per-unit state in autoloads). Tell it to use the
+  `godot-code-review` skill (or the `godot-code-reviewer` agent) if installed, otherwise to
+  check the diff against the rules in this file.
+- A committed hook (`.claude/settings.json` -> `.claude/hooks/pr-review-reminder.sh`)
+  reminds Claude to run this review right after it opens a PR. It only fires in Claude Code
+  sessions, not for PRs opened on github.com.
+- The reviewer may not be able to run Godot, so `tools/check_rules.sh` and any tests are
+  the stronger safety net. Run them first, and give the reviewer the Godot path if you have one.
+- Fix real findings, then report: what was reviewed, what was found, what was changed,
+  what is left open. Never skip findings that touch randomness, input or autoload state.
+
+## Git
+
+- Branch per task; commit messages in imperative mood ("Add turn order").
+- Ask the developer before pushing or opening a PR. He merges the PR on GitHub, then clicks
+  **Fetch origin → Pull origin** in GitHub Desktop and opens Godot.
+  His local folder: `D:\Deck game`.
+- Do not commit design briefs (`*.docx` is gitignored).
 - After each session, update the phase one plan doc and the project context
   (what we did, what we decided, what is next).
 
 ## GodotPrompter skills
 
-The GodotPrompter plugin (`godot-prompter@skillsmith`, set up in `.claude/settings.json`)
+The GodotPrompter plugin (`godot-prompter@skillsmith`, turned on in `.claude/settings.json`)
 gives Godot-specific skills. **Before building a new Godot system, load the matching skill**
-with the Skill tool (names look like `godot-prompter:<skill>`). Useful ones for this game:
+with the Skill tool. Useful ones for this game:
 
 | Working on | Skill |
 |---|---|
@@ -91,7 +127,7 @@ with the Skill tool (names look like `godot-prompter:<skill>`). Useful ones for 
 | Phone-friendly layout | `godot-prompter:responsive-ui`, `godot-prompter:mobile-development` |
 | Signals between board, units and UI | `godot-prompter:event-bus` |
 | Scene and folder layout | `godot-prompter:scene-organization` |
-| Moves, tweens on the board | `godot-prompter:tween-animation` |
+| Moves and tweens on the board | `godot-prompter:tween-animation` |
 | Tests | `godot-prompter:godot-testing` |
 | Something broken | `godot-prompter:godot-debugging` |
 | Review before handing over | `godot-prompter:godot-code-review` |

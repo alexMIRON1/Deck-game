@@ -12,6 +12,10 @@ You should see a dark window with the text "Deck Game - Battle".
 
 ## Folders
 
-- `scenes/` - game screens
-- `scripts/` - the code
+- `scenes/` - game screens, one folder per feature (`scenes/battle/`)
+- `scripts/` - the code, same folders as `scenes/`; `scripts/autoload/` for globals
 - `data/` - characters and classes (added in step 5)
+- `assets/placeholder/` - simple stand-in pictures until real art
+- `tools/` - helper scripts (`check_rules.sh` checks the code for errors)
+
+Rules for working with Claude are in `CLAUDE.md`; code rules are in `docs/code-style.md`.
