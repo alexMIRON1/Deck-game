@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # Checks the project the way Godot would, plus the hard rules from CLAUDE.md.
 # Usage: tools/check_rules.sh   (set GODOT=/path/to/godot if it is not on PATH)
+# On Windows (Git Bash) point GODOT at the *console* build, e.g.
+#   GODOT="/c/Godot/Godot_v4.7.2-stable_win64_console.exe" tools/check_rules.sh
 set -uo pipefail
 cd "$(dirname "$0")/.."
 
@@ -19,15 +21,26 @@ while IFS= read -r gd; do
 	[ -f "${gd}.uid" ] || echo "NOTE: ${gd}.uid missing; open the project in Godot once and commit it"
 done < <(git ls-files '*.gd')
 
-# Randomness only through the Rng autoload, so matches can be replayed from a seed.
-if grep -rnE '\b(randi|randf|randi_range|randf_range|randomize|RandomNumberGenerator\.new)\(' \
-		--include='*.gd' scripts | grep -v '^scripts/autoload/rng\.gd:'; then
+# Every tracked GDScript file (never .godot/ or addons someone else wrote).
+mapfile -t scripts < <(git ls-files '*.gd' | grep -v '^addons/')
+
+# Show matches, but skip lines that are only comments.
+find_code() {
+	[ "${#scripts[@]}" -eq 0 ] && return 1
+	grep -HnP "$1" "${scripts[@]}" | grep -vP '^[^:]+:[0-9]+:\s*#'
+}
+
+# Randomness only through the Rng autoload (scripts/autoload/rng.gd), so a match can be
+# replayed from its seed. Rng.randi_range(...) is fine; randi(), rng.randf(), arr.shuffle() are not.
+RANDOM_NAMES='randi|randf|randi_range|randf_range|randfn|randomize'
+if find_code "(?<![\w.])(${RANDOM_NAMES})\s*\(|(?<!\bRng)\.(${RANDOM_NAMES}|shuffle|pick_random)\s*\(|RandomNumberGenerator\.new" \
+		| grep -v '^scripts/autoload/rng\.gd:'; then
 	problem "random calls outside scripts/autoload/rng.gd (use the Rng autoload)"
 fi
 
 # Signals up, calls down: no climbing the tree.
-if grep -rnE 'get_node\("\.\./|\$"?\.\./' --include='*.gd' scripts; then
-	problem "parent paths like get_node(\"../..\") (use signals, %UniqueName or exported refs)"
+if find_code 'get_node\(\s*"\.\.|\$"?\.\.(/|"|\b)|get_parent\s*\('; then
+	problem "reaching up the tree (get_node(\"..\"), \$../, get_parent()); use signals, %UniqueName or exported refs"
 fi
 
 # --- Godot checks --------------------------------------------------------------------------
@@ -39,10 +52,12 @@ else
 	"$GODOT" --headless --path . --import >"$log" 2>&1
 	while IFS= read -r gd; do
 		"$GODOT" --headless --path . --check-only --script "res://$gd" >>"$log" 2>&1
-	done < <(git ls-files '*.gd')
+	done < <(printf '%s\n' "${scripts[@]}")
 	"$GODOT" --headless --path . --quit-after 30 >>"$log" 2>&1
 	if grep -nE 'SCRIPT ERROR|Parse Error|^ERROR|Failed to load' "$log"; then
 		problem "Godot reported errors (full log: $log)"
+	else
+		rm -f "$log"
 	fi
 fi
 

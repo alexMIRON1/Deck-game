@@ -13,7 +13,7 @@
   "hooks": {
     "PostToolUse": [
       {
-        "matcher": "Bash",
+        "matcher": "Bash|mcp__.*pull_request.*",
         "hooks": [
           {
             "type": "command",

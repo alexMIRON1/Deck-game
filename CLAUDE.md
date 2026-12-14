@@ -35,7 +35,8 @@ Solo pet project by Oleksandr, built together with Claude, about 1 hour a day.
   `get_node("../..")` paths; use `%UniqueName` or exported `NodePath`/node refs.
 - Composition over inheritance: small scenes with a single responsibility
   (for example Unit, Health, Board), instanced where needed.
-- Autoloads only for true globals: `Rng`, `InputSetup`, later `MatchState` and `EventBus`.
+- Autoloads only for true globals: `Rng` (`scripts/autoload/rng.gd`),
+  `InputSetup` (`scripts/autoload/input_setup.gd`), later `MatchState` and `EventBus`.
   `MatchState` may hold only match-level data: seed, whose turn it is, round number,
   first-turn rule switches. Per-unit state (health, position, energy, cooldowns) belongs on
   the unit's own node, never in an autoload, and autoloads never hold node references.
@@ -43,6 +44,9 @@ Solo pet project by Oleksandr, built together with Claude, about 1 hour a day.
   match can be replayed. All player input goes through `InputSetup` actions, never raw
   key codes or mouse buttons scattered in game code.
 - Keep scripts small and readable; comment the why, not the what.
+- Known debt (fix in step 3): `scripts/battle/battle.gd` reads mouse clicks directly and
+  draws everything in one script. Move clicks to `InputSetup` actions and split out Unit
+  and Board scenes when turns are added.
 
 ## Project layout
 
@@ -85,14 +89,15 @@ Solo pet project by Oleksandr, built together with Claude, about 1 hour a day.
   curl -sSL -o /tmp/godot.zip https://github.com/godotengine/godot/releases/download/4.7.2-stable/Godot_v4.7.2-stable_linux.x86_64.zip
   unzip -o -q /tmp/godot.zip -d /tmp/godot && export GODOT=/tmp/godot/Godot_v4.7.2-stable_linux.x86_64
   ```
-  Then run `tools/check_rules.sh` (imports the project headless and checks every script).
+  Then run `GODOT=... tools/check_rules.sh` (imports the project headless, checks every
+  script, and checks the hard rules). On Windows, point `GODOT` at the `_console.exe` build.
   If Godot cannot run, say so; the developer runs it.
 - After each change, state exactly: what to run (F5, or F6 on which scene), what to look
   for (3–5 checks), and what to report back (Output panel text, how it feels).
 - Prefer small, testable steps. When a change fails, ask for the Output/Debugger text
   before guessing.
 - Scenes: prefer giving the developer editor steps for building scene trees (add node,
-  attach script, set property), and write the scripts myself. Hand-written `.tscn` files
+  attach script, set property), and Claude writes the scripts. Hand-written `.tscn` files
   only for tiny scenes: `uid=` and `ExtResource` ids are a common source of breakage.
   Godot rewrites `.tscn` and `project.godot` on save, so re-read the saved file before
   editing it again.
@@ -110,8 +115,8 @@ Solo pet project by Oleksandr, built together with Claude, about 1 hour a day.
 - A committed hook (`.claude/settings.json` -> `.claude/hooks/pr-review-reminder.sh`)
   reminds Claude to run this review right after it opens a PR. It only fires in Claude Code
   sessions, not for PRs opened on github.com.
-- The reviewer cannot run Godot either, so `tools/check_rules.sh` and any tests are the
-  stronger safety net. Run them first.
+- The reviewer may not be able to run Godot, so `tools/check_rules.sh` and any tests are
+  the stronger safety net. Run them first, and give the reviewer the Godot path if you have one.
 - Fix real findings, then report: what was reviewed, what was found, what was changed,
   what is left open. Never skip findings that touch randomness, input or autoload state.
 
