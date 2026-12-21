@@ -80,7 +80,7 @@ theme_override_constants/separation = 24
 unique_name_in_owner = true
 layout_mode = 2
 theme_override_font_sizes/font_size = 48
-text = "Victory!"
+text = "Blue wins!"
 horizontal_alignment = 1
 
 [node name="PlayAgainButton" type="Button" parent="UI/VictoryPanel/Box"]

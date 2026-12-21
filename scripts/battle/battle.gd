@@ -147,11 +147,12 @@ func _on_unit_died(unit: Unit) -> void:
 
 
 func _check_victory() -> void:
-	for team: String in MatchState.TEAM_ORDER:
-		var alive := units.any(func(unit: Unit) -> bool: return unit.team == team)
-		if not alive:
-			_show_victory(MatchState.TEAM_ORDER[1 - MatchState.TEAM_ORDER.find(team)])
-			return
+	var teams_alive: Array[String] = []
+	for unit in units:
+		if not teams_alive.has(unit.team):
+			teams_alive.append(unit.team)
+	if teams_alive.size() == 1:
+		_show_victory(teams_alive[0])
 
 
 func _show_victory(winner: String) -> void:
