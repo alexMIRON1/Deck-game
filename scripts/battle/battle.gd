@@ -4,7 +4,6 @@ extends Node2D
 ## Click "End turn" to hand over to the other team.
 
 const UNIT_SPEED: int = 4 # how many cells a unit can walk in one move
-const TEAM_NAMES := {"blue": "Blue's turn", "red": "Red's turn"}
 
 @onready var board: Board = %Board
 @onready var turn_label: Label = %TurnLabel
@@ -42,10 +41,12 @@ func _place_units() -> void:
 
 func _on_turn_changed(team: String, _round_number: int) -> void:
 	_clear_selection()
+	# Reset everyone: the team that starts gets its moves back, and the other team
+	# stops looking grey while it waits.
 	for unit in units:
-		if unit.team == team:
-			unit.reset_turn()
-	turn_label.text = tr(TEAM_NAMES[team])
+		unit.reset_turn()
+	# Literal tr() calls, so the translation tool can find these strings.
+	turn_label.text = tr("Blue's turn") if team == "blue" else tr("Red's turn")
 	turn_label.add_theme_color_override("font_color", Unit.TEAM_COLORS[team])
 
 

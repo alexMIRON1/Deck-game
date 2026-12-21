@@ -57,6 +57,7 @@ else
 	while IFS= read -r gd; do
 		out="$("$GODOT" --headless --path . --check-only --script "res://$gd" 2>&1)"
 		if [ -n "$autoloads" ] && grep -qE "Identifier not found: ($autoloads)\b" <<<"$out"; then
+			echo "NOTE: $gd uses an autoload; only the full project run checks it (it must be loaded by the main scene)"
 			out="$(grep -vE "Identifier not found: ($autoloads)\b|Failed to load script \"res://$gd\"|^\s+at: GDScript::reload" <<<"$out")"
 		fi
 		printf '%s\n' "$out" >>"$log"
