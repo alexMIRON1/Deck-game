@@ -12,6 +12,7 @@ const TOP_MARGIN: float = 80.0 # room for the title
 const COLOR_CELL_LIGHT := Color(0.26, 0.28, 0.33)
 const COLOR_CELL_DARK := Color(0.21, 0.23, 0.27)
 const COLOR_REACHABLE := Color(0.35, 0.80, 0.45, 0.45)
+const COLOR_ATTACK := Color(0.95, 0.25, 0.25, 0.65)
 
 # All 8 directions: a unit can also step diagonally, like in DnD.
 const DIRECTIONS: Array[Vector2i] = [
@@ -21,6 +22,8 @@ const DIRECTIONS: Array[Vector2i] = [
 
 ## Cells to paint green (cell -> true).
 var highlighted_cells: Dictionary = {}
+## Cells with an enemy that can be attacked (painted red).
+var attack_cells: Dictionary = {}
 
 
 func _ready() -> void:
@@ -37,6 +40,11 @@ func _unhandled_input(event: InputEvent) -> void:
 
 func set_highlighted(cells: Dictionary) -> void:
 	highlighted_cells = cells
+	queue_redraw()
+
+
+func set_attack_cells(cells: Dictionary) -> void:
+	attack_cells = cells
 	queue_redraw()
 
 
@@ -87,3 +95,5 @@ func _draw() -> void:
 			draw_rect(Rect2(Vector2(x, y) * CELL_SIZE, Vector2.ONE * CELL_SIZE), color)
 	for cell: Vector2i in highlighted_cells:
 		draw_rect(Rect2(Vector2(cell) * CELL_SIZE, Vector2.ONE * CELL_SIZE), COLOR_REACHABLE)
+	for cell: Vector2i in attack_cells:
+		draw_rect(Rect2(Vector2(cell) * CELL_SIZE, Vector2.ONE * CELL_SIZE), COLOR_ATTACK)
