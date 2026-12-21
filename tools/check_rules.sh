@@ -50,8 +50,16 @@ if [ -z "$GODOT" ]; then
 else
 	log="$(mktemp)"
 	"$GODOT" --headless --path . --import >"$log" 2>&1
+	# --check-only does not know every autoload name, so a script that uses one (like
+	# MatchState) is reported as "Identifier not found". The real run below loads the
+	# scenes with all autoloads, so skip those reports and let that run check the script.
+	autoloads="$(sed -n '/^\[autoload\]/,/^\[/p' project.godot | grep -oP '^\w+(?==)' | paste -sd'|')"
 	while IFS= read -r gd; do
-		"$GODOT" --headless --path . --check-only --script "res://$gd" >>"$log" 2>&1
+		out="$("$GODOT" --headless --path . --check-only --script "res://$gd" 2>&1)"
+		if [ -n "$autoloads" ] && grep -qE "Identifier not found: ($autoloads)\b" <<<"$out"; then
+			out="$(grep -vE "Identifier not found: ($autoloads)\b|Failed to load script \"res://$gd\"|^\s+at: GDScript::reload" <<<"$out")"
+		fi
+		printf '%s\n' "$out" >>"$log"
 	done < <(printf '%s\n' "${scripts[@]}")
 	"$GODOT" --headless --path . --quit-after 30 >>"$log" 2>&1
 	if grep -nE 'SCRIPT ERROR|Parse Error|^ERROR|Failed to load' "$log"; then

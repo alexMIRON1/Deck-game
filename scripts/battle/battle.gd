@@ -1,10 +1,14 @@
 extends Node2D
-## The battle referee. Click a unit to select it, green cells show where it can go,
-## click a green cell to move there, click anywhere else to cancel.
+## The battle referee. On your turn: click one of your units, green cells show where
+## it can go, click a green cell to move there. Each unit moves once per turn.
+## Click "End turn" to hand over to the other team.
 
 const UNIT_SPEED: int = 4 # how many cells a unit can walk in one move
+const TEAM_NAMES := {"blue": "Blue's turn", "red": "Red's turn"}
 
 @onready var board: Board = %Board
+@onready var turn_label: Label = %TurnLabel
+@onready var end_turn_button: Button = %EndTurnButton
 
 var units: Array[Unit] = []
 var selected_unit: Unit = null
@@ -15,7 +19,10 @@ var reachable_cells: Dictionary = {}
 
 func _ready() -> void:
 	board.cell_tapped.connect(_on_cell_tapped)
+	end_turn_button.pressed.connect(MatchState.end_turn)
+	MatchState.turn_changed.connect(_on_turn_changed)
 	_place_units()
+	MatchState.reset()
 
 
 func _place_units() -> void:
@@ -33,6 +40,15 @@ func _place_units() -> void:
 		units.append(unit)
 
 
+func _on_turn_changed(team: String, _round_number: int) -> void:
+	_clear_selection()
+	for unit in units:
+		if unit.team == team:
+			unit.reset_turn()
+	turn_label.text = tr(TEAM_NAMES[team])
+	turn_label.add_theme_color_override("font_color", Unit.TEAM_COLORS[team])
+
+
 func _on_cell_tapped(cell: Vector2i) -> void:
 	var tapped_unit := _unit_at(cell)
 
@@ -40,13 +56,22 @@ func _on_cell_tapped(cell: Vector2i) -> void:
 		# Tapped a unit: select it, or unselect it if it was already selected.
 		if tapped_unit == selected_unit:
 			_clear_selection()
-		else:
+		elif _can_move(tapped_unit):
 			_select(tapped_unit)
+		else:
+			# Enemy unit, or a unit that already moved: nothing to pick.
+			_clear_selection()
 	elif selected_unit != null and reachable_cells.has(cell):
 		selected_unit.cell = cell
+		selected_unit.has_moved = true
 		_clear_selection()
 	else:
 		_clear_selection()
+
+
+## Only the team whose turn it is can move, and each unit only once.
+func _can_move(unit: Unit) -> bool:
+	return unit.team == MatchState.current_team and not unit.has_moved
 
 
 func _select(unit: Unit) -> void:
