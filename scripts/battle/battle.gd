@@ -8,6 +8,9 @@ const UNIT_SPEED: int = 4 # how many cells a unit can walk in one move
 
 var units: Array[Unit] = []
 var selected_unit: Unit = null
+## Cells the selected unit can move to (cell -> true). Kept here, not read from the
+## board's paint, so later highlights (attacks) cannot count as moves.
+var reachable_cells: Dictionary = {}
 
 
 func _ready() -> void:
@@ -39,7 +42,7 @@ func _on_cell_tapped(cell: Vector2i) -> void:
 			_clear_selection()
 		else:
 			_select(tapped_unit)
-	elif selected_unit != null and board.highlighted_cells.has(cell):
+	elif selected_unit != null and reachable_cells.has(cell):
 		selected_unit.cell = cell
 		_clear_selection()
 	else:
@@ -50,13 +53,15 @@ func _select(unit: Unit) -> void:
 	_clear_selection()
 	selected_unit = unit
 	unit.selected = true
-	board.set_highlighted(board.find_reachable_cells(unit.cell, UNIT_SPEED, _occupied_cells()))
+	reachable_cells = board.find_reachable_cells(unit.cell, UNIT_SPEED, _occupied_cells())
+	board.set_highlighted(reachable_cells)
 
 
 func _clear_selection() -> void:
 	if selected_unit != null:
 		selected_unit.selected = false
 	selected_unit = null
+	reachable_cells = {}
 	board.set_highlighted({})
 
 

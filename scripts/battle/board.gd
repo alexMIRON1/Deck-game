@@ -30,7 +30,9 @@ func _ready() -> void:
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed(InputSetup.BOARD_TAP):
-		cell_tapped.emit(cell_at(get_local_mouse_position()))
+		# Use the tap's own position, so it stays right with several fingers later.
+		var tap := make_input_local(event) as InputEventMouseButton
+		cell_tapped.emit(cell_at(tap.position))
 
 
 func set_highlighted(cells: Dictionary) -> void:
