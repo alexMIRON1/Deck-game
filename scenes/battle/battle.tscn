@@ -55,3 +55,39 @@ grow_vertical = 2
 focus_mode = 0
 theme_override_font_sizes/font_size = 26
 text = "End turn"
+
+[node name="VictoryPanel" type="PanelContainer" parent="UI"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(420, 220)
+anchors_preset = 8
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+offset_left = -210.0
+offset_top = -110.0
+offset_right = 210.0
+offset_bottom = 110.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="Box" type="VBoxContainer" parent="UI/VictoryPanel"]
+layout_mode = 2
+alignment = 1
+theme_override_constants/separation = 24
+
+[node name="VictoryLabel" type="Label" parent="UI/VictoryPanel/Box"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_font_sizes/font_size = 48
+text = "Blue wins!"
+horizontal_alignment = 1
+
+[node name="PlayAgainButton" type="Button" parent="UI/VictoryPanel/Box"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(220, 64)
+layout_mode = 2
+size_flags_horizontal = 4
+focus_mode = 0
+theme_override_font_sizes/font_size = 26
+text = "Play again"

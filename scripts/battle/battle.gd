@@ -1,25 +1,35 @@
 extends Node2D
-## The battle referee. On your turn: click one of your units, green cells show where
-## it can go, click a green cell to move there. Each unit moves once per turn.
-## Click "End turn" to hand over to the other team.
+## The battle referee. On your turn: click one of your units. Green cells show where it
+## can move, red cells show enemies next to it that it can hit. Each unit gets one move
+## and one attack per turn, in any order. Click "End turn" to hand over.
+## The fight ends when one team has no units left.
 
-const UNIT_SPEED: int = 4 # how many cells a unit can walk in one move
+@export var unit_speed: int = 4     # how many cells a unit can walk in one move
+@export var attack_damage: int = 3  # health taken by one hit
 
 @onready var board: Board = %Board
 @onready var turn_label: Label = %TurnLabel
 @onready var end_turn_button: Button = %EndTurnButton
+@onready var victory_panel: PanelContainer = %VictoryPanel
+@onready var victory_label: Label = %VictoryLabel
+@onready var play_again_button: Button = %PlayAgainButton
 
 var units: Array[Unit] = []
 var selected_unit: Unit = null
 ## Cells the selected unit can move to (cell -> true). Kept here, not read from the
-## board's paint, so later highlights (attacks) cannot count as moves.
+## board's paint, so highlights can never count as legal moves.
 var reachable_cells: Dictionary = {}
+## Enemy units the selected unit can hit right now.
+var attackable_units: Array[Unit] = []
+var game_over: bool = false
 
 
 func _ready() -> void:
 	board.cell_tapped.connect(_on_cell_tapped)
 	end_turn_button.pressed.connect(MatchState.end_turn)
+	play_again_button.pressed.connect(_on_play_again_pressed)
 	MatchState.turn_changed.connect(_on_turn_changed)
+	victory_panel.hide()
 	_place_units()
 	MatchState.reset()
 
@@ -35,14 +45,15 @@ func _place_units() -> void:
 	for start in starts:
 		var unit := Unit.new()
 		unit.setup(start[0], start[1])
+		unit.died.connect(_on_unit_died)
 		board.add_child(unit)
 		units.append(unit)
 
 
 func _on_turn_changed(team: String, _round_number: int) -> void:
 	_clear_selection()
-	# Reset everyone: the team that starts gets its moves back, and the other team
-	# stops looking grey while it waits.
+	# Reset everyone: the team that starts gets its move and attack back, and the
+	# other team stops looking grey while it waits.
 	for unit in units:
 		unit.reset_turn()
 	# Literal tr() calls, so the translation tool can find these strings.
@@ -51,44 +62,111 @@ func _on_turn_changed(team: String, _round_number: int) -> void:
 
 
 func _on_cell_tapped(cell: Vector2i) -> void:
+	if game_over:
+		return
 	var tapped_unit := _unit_at(cell)
 
 	if tapped_unit != null:
-		# Tapped a unit: select it, or unselect it if it was already selected.
 		if tapped_unit == selected_unit:
 			_clear_selection()
-		elif _can_move(tapped_unit):
+		elif selected_unit != null and attackable_units.has(tapped_unit):
+			_attack(selected_unit, tapped_unit)
+		elif _can_pick(tapped_unit):
 			_select(tapped_unit)
 		else:
-			# Enemy unit, or a unit that already moved: nothing to pick.
 			_clear_selection()
 	elif selected_unit != null and reachable_cells.has(cell):
 		selected_unit.cell = cell
 		selected_unit.has_moved = true
-		_clear_selection()
+		_after_action()
 	else:
 		_clear_selection()
 
 
-## Only the team whose turn it is can move, and each unit only once.
-func _can_move(unit: Unit) -> bool:
-	return unit.team == MatchState.current_team and not unit.has_moved
+## Only the team whose turn it is can act, and a unit that used everything is done.
+func _can_pick(unit: Unit) -> bool:
+	return unit.team == MatchState.current_team and not unit.is_exhausted()
+
+
+func _attack(attacker: Unit, target: Unit) -> void:
+	attacker.has_acted = true
+	target.take_damage(attack_damage)
+	_after_action()
+
+
+## Keep the unit selected while it still has something left to do.
+func _after_action() -> void:
+	if game_over or selected_unit == null or selected_unit.is_exhausted():
+		_clear_selection()
+	else:
+		_refresh_highlights()
 
 
 func _select(unit: Unit) -> void:
 	_clear_selection()
 	selected_unit = unit
 	unit.selected = true
-	reachable_cells = board.find_reachable_cells(unit.cell, UNIT_SPEED, _occupied_cells())
+	_refresh_highlights()
+
+
+func _refresh_highlights() -> void:
+	reachable_cells = {}
+	attackable_units = []
+	var attack_cells := {}
+	if not selected_unit.has_moved:
+		reachable_cells = board.find_reachable_cells(selected_unit.cell, unit_speed, _occupied_cells())
+	if not selected_unit.has_acted:
+		for unit in units:
+			if unit.team != selected_unit.team and _is_adjacent(unit.cell, selected_unit.cell):
+				attackable_units.append(unit)
+				attack_cells[unit.cell] = true
 	board.set_highlighted(reachable_cells)
+	board.set_attack_cells(attack_cells)
 
 
 func _clear_selection() -> void:
-	if selected_unit != null:
+	if selected_unit != null and is_instance_valid(selected_unit):
 		selected_unit.selected = false
 	selected_unit = null
 	reachable_cells = {}
+	attackable_units = []
 	board.set_highlighted({})
+	board.set_attack_cells({})
+
+
+## Next to each other, diagonals included (like moving).
+func _is_adjacent(a: Vector2i, b: Vector2i) -> bool:
+	return maxi(absi(a.x - b.x), absi(a.y - b.y)) == 1
+
+
+func _on_unit_died(unit: Unit) -> void:
+	units.erase(unit)
+	attackable_units.erase(unit)
+	unit.queue_free()
+	_check_victory()
+
+
+func _check_victory() -> void:
+	var teams_alive: Array[String] = []
+	for unit in units:
+		if not teams_alive.has(unit.team):
+			teams_alive.append(unit.team)
+	if teams_alive.size() == 1:
+		_show_victory(teams_alive[0])
+
+
+func _show_victory(winner: String) -> void:
+	game_over = true
+	_clear_selection()
+	end_turn_button.disabled = true
+	victory_label.text = tr("Blue wins!") if winner == "blue" else tr("Red wins!")
+	victory_label.add_theme_color_override("font_color", Unit.TEAM_COLORS[winner])
+	victory_panel.show()
+
+
+func _on_play_again_pressed() -> void:
+	# A fresh Battle scene starts everything over (MatchState resets in its _ready).
+	get_tree().reload_current_scene()
 
 
 func _unit_at(cell: Vector2i) -> Unit:
