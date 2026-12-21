@@ -21,6 +21,3 @@ Rules for all GDScript in this project. Claude loads this file automatically thr
   match can be replayed. All player input goes through `InputSetup` actions, never raw
   key codes or mouse buttons scattered in game code.
 - Keep scripts small and readable; comment the why, not the what.
-- Known debt (fix in step 3): `scripts/battle/battle.gd` reads mouse clicks directly and
-  draws everything in one script. Move clicks to `InputSetup` actions and split out Unit
-  and Board scenes when turns are added.
