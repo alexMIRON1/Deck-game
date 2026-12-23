@@ -16,6 +16,7 @@ config/features=PackedStringArray("4.7", "GL Compatibility")
 
 [autoload]
 
+Rng="*res://scripts/autoload/rng.gd"
 InputSetup="*res://scripts/autoload/input_setup.gd"
 MatchState="*res://scripts/autoload/match_state.gd"
 
