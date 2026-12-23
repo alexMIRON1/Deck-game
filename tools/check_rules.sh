@@ -57,12 +57,22 @@ else
 	while IFS= read -r gd; do
 		out="$("$GODOT" --headless --path . --check-only --script "res://$gd" 2>&1)"
 		if [ -n "$autoloads" ] && grep -qE "Identifier not found: ($autoloads)\b" <<<"$out"; then
-			echo "NOTE: $gd uses an autoload; only the full project run checks it (it must be loaded by the main scene)"
+			echo "NOTE: $gd uses an autoload; only a full run checks it (it must be loaded by the main scene or a test scene)"
 			out="$(grep -vE "Identifier not found: ($autoloads)\b|Failed to load script \"res://$gd\"|^\s+at: GDScript::reload" <<<"$out")"
 		fi
 		printf '%s\n' "$out" >>"$log"
 	done < <(printf '%s\n' "${scripts[@]}")
 	"$GODOT" --headless --path . --quit-after 30 >>"$log" 2>&1
+	# Tests run as a scene, so the autoloads exist. The timeout stops a hung test.
+	test_log="$(mktemp)"
+	timeout 45 "$GODOT" --headless --path . res://tests/dice_test.tscn >"$test_log" 2>&1
+	status=$?
+	grep -E '^(PASS|FAIL)' "$test_log"
+	cat "$test_log" >>"$log"
+	rm -f "$test_log"
+	if [ "$status" -ne 0 ]; then
+		problem "tests/dice_test.tscn failed (exit code $status; 124 means it hung)"
+	fi
 	if grep -nE 'SCRIPT ERROR|Parse Error|^ERROR|Failed to load' "$log"; then
 		problem "Godot reported errors (full log: $log)"
 	else
