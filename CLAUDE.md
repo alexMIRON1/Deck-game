@@ -31,7 +31,8 @@ All code rules (GDScript style, typing, signals, autoloads, randomness and input
 ## Project layout
 
 - `scenes/` (`.tscn`, one folder per feature, e.g. `scenes/battle/`), `scripts/` (mirrors
-  `scenes/`; `scripts/autoload/` for globals), `data/`, `assets/placeholder/`.
+  `scenes/`; `scripts/autoload/` for globals), `data/`, `assets/placeholder/`, `tests/`
+  (automatic headless tests, run by `tools/check_rules.sh`).
 - Placeholders first (Polygon2D, ColorRect, `_draw()`). No final art until phase one is
   done and combat is fun.
 - Commit the `.uid` files Godot makes next to scripts, and the `.import` files next to
@@ -48,12 +49,14 @@ All code rules (GDScript style, typing, signals, autoloads, randomness and input
 - First-turn rules to test: teams start out of reach, weaker damage in round 1,
   one-turn shield for the second player. Each rule must be switchable on/off.
 - No turn timer in phase one.
+- Armor (decided 23 Dec 2026): an attack hits when d20 + attack bonus is equal to or above
+  the target's armor. Every unit has its own armor, 10 for now, and per class from step 5.
 
 ## Phase one steps
 
 1. Setup — done
 2. Board and moving — done
-3. Turns and simple attack (End turn, 10 HP, 3 damage, Victory screen)
+3. Turns and simple attack (End turn, 10 HP, 3 damage, Victory screen) — done
 4. Dice (d20 to hit, rolled damage, natural 20 = critical)
 5. Characters as data, three classes, 4 per team
 6. First-turn rules

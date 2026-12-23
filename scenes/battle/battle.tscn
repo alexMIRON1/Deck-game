@@ -56,6 +56,21 @@ focus_mode = 0
 theme_override_font_sizes/font_size = 26
 text = "End turn"
 
+[node name="MatchLabel" type="Label" parent="UI"]
+unique_name_in_owner = true
+anchors_preset = 2
+anchor_top = 1.0
+anchor_bottom = 1.0
+offset_left = 30.0
+offset_top = -46.0
+offset_right = 260.0
+offset_bottom = -20.0
+grow_vertical = 0
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.62, 0.64, 0.7, 1)
+theme_override_font_sizes/font_size = 18
+text = "Match 0"
+
 [node name="VictoryPanel" type="PanelContainer" parent="UI"]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(420, 220)
