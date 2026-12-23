@@ -1,5 +1,5 @@
 extends Node
-## Autoload: match-level data only (whose turn it is, which round).
+## Autoload: match-level data only (match number, who started, whose turn it is, which round).
 ## Per-unit state (moved, health, ...) lives on the units, never here.
 
 signal turn_changed(team: String, round_number: int)

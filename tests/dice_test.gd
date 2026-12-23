@@ -5,6 +5,7 @@ extends Node
 
 const ROLLS: int = 1000
 const MATCHES: int = 200
+const BATTLE_SCENE_PATH: String = "res://scenes/battle/battle.tscn"
 
 var _failures: Array[String] = []
 
@@ -16,6 +17,7 @@ func _ready() -> void:
 	_test_new_match_number()
 	_test_both_sides_can_start()
 	_test_round_counter()
+	_test_battle_uses_match_number()
 
 	for failure in _failures:
 		print("FAIL: " + failure)
@@ -97,3 +99,24 @@ func _test_round_counter() -> void:
 					"%s starts, turn %d: round %d, expected %d"
 					% [first, turn, MatchState.round_number, expected_round])
 			MatchState.end_turn()
+
+
+## The real battle scene must use the fixed seed, and roll the starting side first.
+func _test_battle_uses_match_number() -> void:
+	# load(), not preload(): the per-file check in check_rules.sh does not know the autoloads.
+	var battle_scene: PackedScene = load(BATTLE_SCENE_PATH)
+	var sides_seen := {}
+	for number in range(1, 9):
+		Rng.start_match(number)
+		var expected: String = MatchState.TEAM_ORDER[Rng.roll_die(MatchState.TEAM_ORDER.size()) - 1]
+		sides_seen[expected] = true
+
+		var battle := battle_scene.instantiate()
+		battle.set("fixed_seed", number)
+		add_child(battle)
+		var label: Label = battle.get_node("%MatchLabel")
+		_check(MatchState.match_seed == number, "battle must use fixed_seed %d" % number)
+		_check(MatchState.first_team == expected, "match %d: %s must start" % [number, expected])
+		_check(label.text.contains(str(number)), "match %d: the label must show it" % number)
+		battle.free()
+	_check(sides_seen.size() == MatchState.TEAM_ORDER.size(), "these matches must cover both sides")
