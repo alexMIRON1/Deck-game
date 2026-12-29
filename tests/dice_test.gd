@@ -1,6 +1,6 @@
 extends Node
-## Automatic check of the dice, the attack rules and the round counter. Run it as a scene, so the autoloads
-## exist: godot --headless --path . res://tests/dice_test.tscn
+## Automatic check of the dice, the attack rules, the round counter and the roll on screen.
+## Run it as a scene, so the autoloads exist: godot --headless --path . res://tests/dice_test.tscn
 ## Exit code 0 = pass, 1 = fail.
 
 const ROLLS: int = 1000
@@ -11,6 +11,28 @@ const ATTACKS_PER_MATCH: int = 12
 const TEST_BLUE_ARMOR: int = 8
 const TEST_RED_ARMOR: int = 14
 const BATTLE_SCENE_PATH: String = "res://scenes/battle/battle.tscn"
+# Short timings keep the whole run well inside check_rules.sh's time limit.
+const SHORT_FLICKER: float = 0.2
+const TINY_FLICKER: float = 0.06
+const SHORT_VICTORY_DELAY: float = 0.3
+const WAIT_LIMIT_MSEC: int = 3000
+const FULL_HEALTH: int = 10
+const ATTACKER_CELL := Vector2i(4, 5)
+const TARGET_CELL := Vector2i(4, 4)
+const FREE_CELL := Vector2i(3, 5) # next to the attacker, so it can walk there
+
+
+## A battle with one unit of the first team next to one enemy.
+class Duel:
+	var battle: Node
+	var board: Board
+	var attacker: Unit
+	var target: Unit
+	var other_enemy: Unit
+
+	func attack() -> void:
+		board.cell_tapped.emit(attacker.cell)
+		board.cell_tapped.emit(target.cell)
 
 var _failures: Array[String] = []
 
@@ -27,6 +49,15 @@ func _ready() -> void:
 	_test_attack_distribution()
 	_test_battle_attacks_use_the_dice()
 	_test_killing_the_last_enemy_wins()
+	# Everything above ran inside one long frame. Let it pass, or the first timed test
+	# would see its whole flicker go by in one step.
+	for i in 2:
+		await get_tree().process_frame
+	await _test_roll_blocks_taps_until_it_ends()
+	await _test_flicker_keeps_the_same_dice()
+	await _test_floating_miss_and_critical()
+	await _test_victory_waits_for_the_roll()
+	await _test_freeing_during_a_roll()
 
 	for failure in _failures:
 		print("FAIL: " + failure)
@@ -214,6 +245,7 @@ func _test_battle_attacks_use_the_dice() -> void:
 		battle.set("attack_bonus", 3)
 		battle.set("damage_die", 4)
 		battle.set("damage_bonus", 2)
+		battle.set("flicker_duration", 0.0)
 		add_child(battle)
 		var units: Array = battle.get("units")
 		for unit: Unit in units:
@@ -266,6 +298,8 @@ func _test_killing_the_last_enemy_wins() -> void:
 	var battle_scene: PackedScene = load(BATTLE_SCENE_PATH)
 	var battle := battle_scene.instantiate()
 	battle.set("fixed_seed", 1)
+	battle.set("flicker_duration", 0.0)
+	battle.set("victory_delay", 0.0)
 	add_child(battle)
 	var units: Array = battle.get("units")
 	var team: String = MatchState.current_team
@@ -284,3 +318,219 @@ func _test_killing_the_last_enemy_wins() -> void:
 	_check(battle.get("game_over"), "killing the last enemy must end the fight")
 	_check(battle.get_node("%VictoryPanel").visible, "the Victory panel must show")
 	battle.free()
+
+
+func _start_duel(flicker: float, number: int = 1) -> Duel:
+	var battle_scene: PackedScene = load(BATTLE_SCENE_PATH)
+	var duel := Duel.new()
+	duel.battle = battle_scene.instantiate()
+	duel.battle.set("fixed_seed", number)
+	duel.battle.set("flicker_duration", flicker)
+	duel.battle.set("victory_delay", SHORT_VICTORY_DELAY)
+	duel.battle.set("attack_bonus", 3)
+	duel.battle.set("damage_die", 4)
+	duel.battle.set("damage_bonus", 2)
+	add_child(duel.battle)
+	duel.board = duel.battle.get_node("%Board")
+	var units: Array = duel.battle.get("units")
+	var team: String = MatchState.current_team
+	var enemies: Array = units.filter(func(u: Unit) -> bool: return u.team != team)
+	duel.attacker = units.filter(func(u: Unit) -> bool: return u.team == team)[0]
+	duel.target = enemies[0]
+	duel.other_enemy = enemies[1]
+	duel.attacker.cell = ATTACKER_CELL
+	duel.target.cell = TARGET_CELL
+	return duel
+
+
+func _seconds(seconds: float) -> void:
+	await get_tree().create_timer(seconds).timeout
+
+
+## Wait for the die to stop, but never for ever.
+func _wait_for_roll(battle: Node) -> void:
+	var deadline := Time.get_ticks_msec() + WAIT_LIMIT_MSEC
+	while battle.get("is_rolling") and Time.get_ticks_msec() < deadline:
+		await get_tree().process_frame
+	_check(not battle.get("is_rolling"), "the roll must end")
+
+
+func _floating_texts(board: Board) -> Array[Node]:
+	return board.get_children().filter(func(n: Node) -> bool: return n is FloatingText)
+
+
+func _test_roll_blocks_taps_until_it_ends() -> void:
+	var duel := _start_duel(SHORT_FLICKER)
+	duel.target.armor = 0 # seed 1's first d20 is not a natural 1, so this is a hit
+	var label: Label = duel.battle.get_node("%AttackLabel")
+	var button: Button = duel.battle.get_node("%EndTurnButton")
+	var team: String = MatchState.current_team
+
+	duel.attack()
+	_check(duel.battle.get("is_rolling"), "a tapped attack must start the roll")
+	_check(label.text.begins_with("Rolling"), "the die must flicker, got '%s'" % label.text)
+	_check(button.disabled, "End turn must be disabled during the roll")
+	var first_face := label.text
+	while duel.battle.get("is_rolling") and label.text == first_face:
+		await get_tree().process_frame
+	_check(duel.battle.get("is_rolling") and label.text != first_face,
+			"the die faces must change while it rolls")
+
+	# Give everything back, so that only the roll itself can stop these taps.
+	duel.attacker.has_acted = false
+	duel.board.cell_tapped.emit(duel.target.cell)
+	duel.board.cell_tapped.emit(FREE_CELL)
+	duel.board.cell_tapped.emit(duel.attacker.cell)
+	button.pressed.emit()
+	_check(not duel.attacker.has_acted, "a second tap must not attack again")
+	_check(duel.attacker.cell == ATTACKER_CELL, "a tap during the roll must not move")
+	_check(duel.battle.get("selected_unit") == duel.attacker,
+			"a tap during the roll must not change the selection")
+	_check(MatchState.current_team == team, "End turn must do nothing during the roll")
+	_check(duel.target.health == FULL_HEALTH, "no damage before the die stops")
+	_check(_floating_texts(duel.board).is_empty(), "no floating number before the die stops")
+	duel.attacker.has_acted = true
+
+	await _wait_for_roll(duel.battle)
+	var damage := FULL_HEALTH - duel.target.health
+	_check(damage > 0, "the hit must take health after the roll")
+	_check(label.text.split("\n").size() == 3, "the three lines must show after the roll")
+	_check(not button.disabled, "End turn must work again after the roll")
+	_check(duel.battle.get("selected_unit") == duel.attacker,
+			"a unit that can still move must stay selected")
+	_check(not duel.battle.get("reachable_cells").is_empty(), "its green cells must be back")
+
+	var texts := _floating_texts(duel.board)
+	_check(texts.size() == 1, "one floating number under the Board, got %d" % texts.size())
+	if texts.size() == 1:
+		var floating: FloatingText = texts[0]
+		_check(floating.text == "-%d" % damage, "the number must be -%d, got %s" % [damage, floating.text])
+		_check(floating.mouse_filter == Control.MOUSE_FILTER_IGNORE, "it must not catch taps")
+		await _seconds(FloatingText.SHOW_TIME + 0.2)
+		_check(not is_instance_valid(floating), "the floating number must remove itself")
+	duel.battle.free()
+
+
+## Plays several attacks and returns everything the dice decided, plus the next roll.
+func _play_attacks(flicker: float, number: int) -> Array:
+	var duel := _start_duel(flicker, number)
+	var label: Label = duel.battle.get_node("%AttackLabel")
+	var record: Array = []
+	for i in 3:
+		if duel.battle.get("selected_unit") != null:
+			duel.board.cell_tapped.emit(duel.attacker.cell)
+		duel.attacker.has_acted = false
+		duel.target.health = 100
+		duel.attack()
+		await _wait_for_roll(duel.battle)
+		record.append([duel.target.health, label.text])
+	record.append(Rng.roll_die(1000000))
+	duel.battle.free()
+	return record
+
+
+func _test_flicker_keeps_the_same_dice() -> void:
+	for number in range(1, 4):
+		var instant: Array = await _play_attacks(0.0, number)
+		var flickered: Array = await _play_attacks(TINY_FLICKER, number)
+		_check(instant == flickered,
+				"match %d: the flicker changed the dice: %s, expected %s" % [number, flickered, instant])
+
+
+func _test_floating_miss_and_critical() -> void:
+	var duel := _start_duel(TINY_FLICKER)
+	duel.target.armor = 100
+	duel.attack()
+	await _wait_for_roll(duel.battle)
+	var texts := _floating_texts(duel.board)
+	_check(texts.size() == 1 and (texts[0] as Label).text == "Miss", "a miss must float 'Miss'")
+	duel.battle.free()
+
+	# The first match number whose first attack is a natural 20.
+	var number := 0
+	var found := false
+	while not found and number < MATCHES:
+		number += 1
+		Rng.start_match(number)
+		Rng.roll_die(MatchState.TEAM_ORDER.size())
+		found = Rng.roll_die(AttackResult.ATTACK_DIE) == AttackResult.NATURAL_CRITICAL
+	_check(found, "no natural 20 found to test with")
+	duel = _start_duel(TINY_FLICKER, number)
+	duel.target.health = 100
+	duel.attack()
+	await _wait_for_roll(duel.battle)
+	texts = _floating_texts(duel.board)
+	_check(texts.size() == 1, "a critical must float a number")
+	if texts.size() == 1:
+		var floating: Label = texts[0]
+		_check(floating.text == "-%d" % (100 - duel.target.health), "wrong critical number")
+		_check(floating.get_theme_color("font_color") == Color(1.0, 0.80, 0.2),
+				"a critical must be gold")
+		_check(floating.get_theme_font_size("font_size") > 28, "a critical must be larger")
+	duel.battle.free()
+
+
+func _test_victory_waits_for_the_roll() -> void:
+	var duel := _start_duel(TINY_FLICKER)
+	duel.other_enemy.take_damage(100)
+	duel.target.health = 1
+	duel.target.armor = 0
+	var panel: PanelContainer = duel.battle.get_node("%VictoryPanel")
+	var button: Button = duel.battle.get_node("%EndTurnButton")
+
+	duel.attack()
+	_check(not duel.battle.get("game_over"), "the fight must not end before the die stops")
+	await _wait_for_roll(duel.battle)
+	var killed_at := Time.get_ticks_msec()
+	_check(duel.battle.get("game_over"), "game_over must be set at once")
+	_check(not panel.visible, "the Victory panel must wait")
+	_check(button.disabled, "End turn must stay disabled after the last kill")
+	_check(_floating_texts(duel.board).size() == 1, "the number must stay after the unit dies")
+	duel.board.cell_tapped.emit(duel.attacker.cell)
+	_check(duel.battle.get("selected_unit") == null, "nothing can be picked after the last kill")
+
+	while not panel.visible and Time.get_ticks_msec() < killed_at + WAIT_LIMIT_MSEC:
+		await get_tree().process_frame
+	var waited := (Time.get_ticks_msec() - killed_at) / 1000.0
+	_check(panel.visible, "the Victory panel must show after the delay")
+	_check(waited >= SHORT_VICTORY_DELAY * 0.5, "the Victory panel came too early: %.2f s" % waited)
+	duel.battle.free()
+
+
+## Errors from a timer that outlives its nodes show up in the log, which check_rules.sh reads.
+func _test_freeing_during_a_roll() -> void:
+	# The whole scene, mid-roll.
+	var duel := _start_duel(SHORT_FLICKER)
+	duel.attack()
+	duel.battle.free()
+	await _seconds(SHORT_FLICKER + 0.1)
+
+	# The whole scene, while the Victory panel is waiting.
+	duel = _start_duel(0.0)
+	duel.other_enemy.take_damage(100)
+	duel.target.health = 1
+	duel.target.armor = 0
+	duel.attack()
+	_check(duel.battle.get("game_over"), "the last enemy must be dead")
+	duel.battle.free()
+	await _seconds(SHORT_VICTORY_DELAY + 0.1)
+
+	# Only the target.
+	duel = _start_duel(TINY_FLICKER)
+	duel.attack()
+	duel.target.free()
+	await _wait_for_roll(duel.battle)
+	_check(_floating_texts(duel.board).is_empty(), "no number for a target that is gone")
+	_check(not (duel.battle.get_node("%EndTurnButton") as Button).disabled,
+			"End turn must work after the target vanished")
+	duel.battle.free()
+
+	# Only the attacker: the dice were already rolled, so the damage still lands.
+	duel = _start_duel(TINY_FLICKER)
+	duel.target.armor = 0
+	duel.attack()
+	duel.attacker.free()
+	await _wait_for_roll(duel.battle)
+	_check(duel.target.health < FULL_HEALTH, "the damage must land without the attacker")
+	_check(duel.battle.get("selected_unit") == null, "a unit that is gone cannot stay selected")
+	duel.battle.free()

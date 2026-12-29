@@ -5,6 +5,17 @@ extends Node2D
 ## An attack rolls a d20 plus the attack bonus against the target's armor, then damage.
 ## The fight ends when one team has no units left.
 
+## Faces the die shows while it "rolls". A fixed list on purpose: asking Rng for them would
+## use up real rolls, and the same match number would no longer repeat the same fight.
+const FLICKER_FACES: Array[int] = [7, 18, 3, 12, 20, 5, 15, 1, 9, 16]
+const FLICKER_FACE_TIME: float = 0.05 # seconds each face stays on screen
+
+const COLOR_FLOAT_HIT := Color.WHITE
+const COLOR_FLOAT_MISS := Color(0.75, 0.77, 0.82)
+const COLOR_FLOAT_CRITICAL := Color(1.0, 0.80, 0.2)
+const FLOAT_FONT_SIZE: int = 28
+const FLOAT_CRITICAL_FONT_SIZE: int = 40
+
 @export var unit_speed: int = 4     # how many cells a unit can walk in one move
 ## Added to the d20 when a unit attacks.
 @export var attack_bonus: int = 3
@@ -16,6 +27,10 @@ extends Node2D
 @export var blue_armor: int = 10
 ## Armor of every red unit: d20 + attack bonus must reach it to hit them.
 @export var red_armor: int = 10
+## Seconds the die flickers before an attack shows its result. 0 = no flicker, instant.
+@export_range(0.0, 3.0, 0.05) var flicker_duration: float = 0.5
+## Seconds between the last kill and the Victory panel, to see the winning roll. 0 = at once.
+@export_range(0.0, 5.0, 0.1) var victory_delay: float = 1.0
 ## Match number to play. 0 = a new fight every time, any other number repeats that fight.
 @export var fixed_seed: int = 0
 
@@ -36,11 +51,13 @@ var reachable_cells: Dictionary = {}
 ## Enemy units the selected unit can hit right now.
 var attackable_units: Array[Unit] = []
 var game_over: bool = false
+## True while the die flickers: the board and End turn ignore taps.
+var is_rolling: bool = false
 
 
 func _ready() -> void:
 	board.cell_tapped.connect(_on_cell_tapped)
-	end_turn_button.pressed.connect(MatchState.end_turn)
+	end_turn_button.pressed.connect(_on_end_turn_pressed)
 	play_again_button.pressed.connect(_on_play_again_pressed)
 	MatchState.turn_changed.connect(_on_turn_changed)
 	victory_panel.hide()
@@ -85,7 +102,7 @@ func _on_turn_changed(team: String, _round_number: int) -> void:
 
 
 func _on_cell_tapped(cell: Vector2i) -> void:
-	if game_over:
+	if game_over or is_rolling:
 		return
 	var tapped_unit := _unit_at(cell)
 
@@ -119,9 +136,68 @@ func _attack(attacker: Unit, target: Unit) -> void:
 	var damage_roll: int = Rng.roll_die(damage_die)
 	var result := AttackResult.resolve(
 			natural_roll, attack_bonus, target.armor, damage_roll, damage_bonus)
+	# The result is decided now; the flicker only delays showing it. The target travels as
+	# an id, which stays safe to look up even if the unit is freed in the meantime.
+	var target_id: int = target.get_instance_id()
+	if flicker_duration <= 0.0:
+		_finish_attack(target_id, result)
+		return
+
+	is_rolling = true
+	end_turn_button.disabled = true
+	# The attack is used up, so the red cells go at once.
+	attackable_units = []
+	board.set_attack_cells({})
+	_show_flicker_face(0.0)
+	# A tween made by this node stops with it, so reloading mid-roll is safe.
+	var tween := create_tween()
+	tween.tween_method(
+			_show_flicker_face, 0.0, flicker_duration / FLICKER_FACE_TIME, flicker_duration)
+	tween.tween_callback(_finish_attack.bind(target_id, result))
+
+
+func _show_flicker_face(step: float) -> void:
+	attack_label.text = tr("Rolling... %d") % FLICKER_FACES[int(step) % FLICKER_FACES.size()]
+
+
+## The die has stopped: show the roll and apply the damage.
+func _finish_attack(target_id: int, result: AttackResult) -> void:
+	is_rolling = false
+	end_turn_button.disabled = game_over
+	_forget_freed_units()
 	_show_attack(result)
-	target.take_damage(result.damage)
+	var target := instance_from_id(target_id) as Unit
+	if target != null and units.has(target):
+		# Before the damage, while the target is sure to be there.
+		_show_floating_text(result, target.cell)
+		target.take_damage(result.damage)
 	_after_action()
+
+
+## A unit removed without dying (during a roll) must not stay in the list.
+func _forget_freed_units() -> void:
+	for i in range(units.size() - 1, -1, -1):
+		if not is_instance_valid(units[i]):
+			units.remove_at(i)
+
+
+## "-4", "Miss" or a big gold number over the attacked unit.
+func _show_floating_text(result: AttackResult, cell: Vector2i) -> void:
+	var text: String = tr("Miss")
+	var color: Color = COLOR_FLOAT_MISS
+	var font_size: int = FLOAT_FONT_SIZE
+	match result.outcome:
+		AttackResult.Outcome.HIT:
+			text = tr("-%d") % result.damage
+			color = COLOR_FLOAT_HIT
+		AttackResult.Outcome.CRITICAL:
+			text = tr("-%d") % result.damage
+			color = COLOR_FLOAT_CRITICAL
+			font_size = FLOAT_CRITICAL_FONT_SIZE
+	var floating := FloatingText.new()
+	floating.setup(text, color, font_size, cell)
+	# On the board, not the unit: a killed unit is freed at once.
+	board.add_child(floating)
 
 
 ## Three short lines under the turn text. They stay until the next attack.
@@ -142,7 +218,7 @@ func _show_attack(result: AttackResult) -> void:
 
 ## Keep the unit selected while it still has something left to do.
 func _after_action() -> void:
-	if game_over or selected_unit == null or selected_unit.is_exhausted():
+	if game_over or not is_instance_valid(selected_unit) or selected_unit.is_exhausted():
 		_clear_selection()
 	else:
 		_refresh_highlights()
@@ -207,7 +283,20 @@ func _show_victory(winner: String) -> void:
 	end_turn_button.disabled = true
 	victory_label.text = tr("Blue wins!") if winner == "blue" else tr("Red wins!")
 	victory_label.add_theme_color_override("font_color", Unit.TEAM_COLORS[winner])
-	victory_panel.show()
+	if victory_delay <= 0.0:
+		victory_panel.show()
+		return
+	# game_over is already set, so nothing can happen while the player looks at the roll.
+	var tween := create_tween()
+	tween.tween_interval(victory_delay)
+	tween.tween_callback(victory_panel.show)
+
+
+## The button is also disabled then; this guards a press that was already on its way.
+func _on_end_turn_pressed() -> void:
+	if game_over or is_rolling:
+		return
+	MatchState.end_turn()
 
 
 func _on_play_again_pressed() -> void:

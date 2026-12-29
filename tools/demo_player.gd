@@ -79,6 +79,12 @@ func tap_button(unique_name: String) -> void:
 	await tap(button.get_global_rect().get_center())
 
 
+## Wait until the die has stopped, so the attack's result is there to check.
+func wait_for_roll() -> void:
+	while current_scene.is_rolling:
+		await process_frame
+
+
 ## Send a real click, so it goes through InputSetup and the buttons like a player's tap.
 func tap(point: Vector2) -> void:
 	_ring.position = point

@@ -37,6 +37,7 @@ func play() -> void:
 	# Attacks can miss, so restart the dice at a sequence whose first attack hits.
 	autoload("Rng").start_match(HITTING_SEED)
 	await tap_cell(fighter.cell)
+	await wait_for_roll()
 	check(target.has_acted, "the enemy used its attack")
 	check(fighter.health == health_before - 5,
 			"the hit for 5 took health: %d -> %d" % [health_before, fighter.health])
