@@ -51,6 +51,9 @@ All code rules (GDScript style, typing, signals, autoloads, randomness and input
 - No turn timer in phase one.
 - Armor (decided 23 Dec 2026): an attack hits when d20 + attack bonus is equal to or above
   the target's armor. Every unit has its own armor, 10 for now, and per class from step 5.
+- Damage (decided 29 Dec 2026): one d8 + 2 (the attack also keeps its +3 to hit); a natural
+  20 doubles the damage. Both dice are
+  drawn on screen as simple shapes; nicer dice come later.
 
 ## Phase one steps
 

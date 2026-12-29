@@ -44,6 +44,7 @@ func _ready() -> void:
 	_test_new_match_number()
 	_test_both_sides_can_start()
 	_test_round_counter()
+	_test_scene_dice_defaults()
 	_test_battle_uses_match_number()
 	_test_attack_rules()
 	_test_attack_distribution()
@@ -199,7 +200,7 @@ func _test_attack_distribution() -> void:
 	var damages := {}
 	for i in ATTACK_ROLLS:
 		var natural_roll: int = Rng.roll_die(AttackResult.ATTACK_DIE)
-		var result := AttackResult.resolve(natural_roll, 3, 10, Rng.roll_die(4), 2)
+		var result := AttackResult.resolve(natural_roll, 3, 10, Rng.roll_die(8), 2)
 		counts[result.outcome] += 1
 		damages[result.damage] = true
 
@@ -208,8 +209,8 @@ func _test_attack_distribution() -> void:
 	_check_share(counts[AttackResult.Outcome.CRITICAL], 0.05, 0.005, "criticals")
 	var seen: Array = damages.keys()
 	seen.sort()
-	# 0 = miss, 3-6 = hit, 6, 8, 10, 12 = critical.
-	_check(seen == [0, 3, 4, 5, 6, 8, 10, 12], "unexpected damage numbers: %s" % str(seen))
+	# 0 = miss, 3-10 = hit, the even numbers from 6 to 20 = critical.
+	_check(seen == [0, 3, 4, 5, 6, 7, 8, 9, 10, 12, 14, 16, 18, 20], "unexpected damage numbers: %s" % str(seen))
 
 
 func _check_share(count: int, expected: float, tolerance: float, what: String) -> void:
@@ -234,7 +235,7 @@ func _test_battle_attacks_use_the_dice() -> void:
 		var expected: Array[AttackResult] = []
 		for i in ATTACKS_PER_MATCH:
 			var natural_roll: int = Rng.roll_die(20)
-			var damage_roll: int = Rng.roll_die(4)
+			var damage_roll: int = Rng.roll_die(8)
 			expected.append(AttackResult.resolve(natural_roll, 3, target_armor, damage_roll, 2))
 
 		var battle := battle_scene.instantiate()
@@ -243,7 +244,7 @@ func _test_battle_attacks_use_the_dice() -> void:
 		battle.set("red_armor", TEST_RED_ARMOR)
 		# The predictions above use these, whatever is tuned in battle.tscn.
 		battle.set("attack_bonus", 3)
-		battle.set("damage_die", 4)
+		battle.set("damage_die", 8)
 		battle.set("damage_bonus", 2)
 		battle.set("flicker_duration", 0.0)
 		add_child(battle)
@@ -283,8 +284,8 @@ func _test_battle_attacks_use_the_dice() -> void:
 						"%s: wrong armor line '%s'" % [where, lines[1]])
 				var third: String = [
 					"Miss",
-					"Hit for %d" % wanted.damage,
-					"Critical hit! %d damage" % wanted.damage,
+					"Hit for %d + 2 = %d" % [wanted.damage_roll, wanted.damage],
+					"Critical! (%d + 2) x 2 = %d" % [wanted.damage_roll, wanted.damage],
 				][wanted.outcome]
 				_check(lines[2] == third, "%s: '%s', expected '%s'" % [where, lines[2], third])
 			outcomes_seen[wanted.outcome] = true
@@ -328,7 +329,7 @@ func _start_duel(flicker: float, number: int = 1) -> Duel:
 	duel.battle.set("flicker_duration", flicker)
 	duel.battle.set("victory_delay", SHORT_VICTORY_DELAY)
 	duel.battle.set("attack_bonus", 3)
-	duel.battle.set("damage_die", 4)
+	duel.battle.set("damage_die", 8)
 	duel.battle.set("damage_bonus", 2)
 	add_child(duel.battle)
 	duel.board = duel.battle.get_node("%Board")
@@ -368,13 +369,16 @@ func _test_roll_blocks_taps_until_it_ends() -> void:
 
 	duel.attack()
 	_check(duel.battle.get("is_rolling"), "a tapped attack must start the roll")
-	_check(label.text.begins_with("Rolling"), "the die must flicker, got '%s'" % label.text)
+	var d20: DieView = duel.battle.get_node("%AttackDie")
+	var d8: DieView = duel.battle.get_node("%DamageDie")
+	_check(not d20.face_text.is_empty() and not d8.face_text.is_empty(), "both dice must roll")
+	_check(label.text.is_empty(), "no words while the dice roll")
 	_check(button.disabled, "End turn must be disabled during the roll")
 	_check(duel.board.attack_cells.is_empty(), "red cells must go when the roll starts")
-	var first_face := label.text
-	while duel.battle.get("is_rolling") and label.text == first_face:
+	var first_face := d20.face_text
+	while duel.battle.get("is_rolling") and d20.face_text == first_face:
 		await get_tree().process_frame
-	_check(duel.battle.get("is_rolling") and label.text != first_face,
+	_check(duel.battle.get("is_rolling") and d20.face_text != first_face,
 			"the die faces must change while it rolls")
 
 	# Give everything back, so that only the roll itself can stop these taps.
@@ -396,6 +400,9 @@ func _test_roll_blocks_taps_until_it_ends() -> void:
 	await _wait_for_roll(duel.battle)
 	var damage := FULL_HEALTH - duel.target.health
 	_check(damage > 0, "the hit must take health after the roll")
+	_check(d8.face_text == str(damage - 2),
+			"the d8 must show %d, got %s" % [damage - 2, d8.face_text])
+	_check(label.text.begins_with("Rolled %s + 3" % d20.face_text), "the d20 must show the roll")
 	_check(label.text.split("\n").size() == 3, "the three lines must show after the roll")
 	_check(not button.disabled, "End turn must work again after the roll")
 	_check(duel.battle.get("selected_unit") == duel.attacker,
@@ -536,3 +543,18 @@ func _test_freeing_during_a_roll() -> void:
 	_check(duel.target.health < FULL_HEALTH, "the damage must land without the attacker")
 	_check(duel.battle.get("selected_unit") == null, "a unit that is gone cannot stay selected")
 	duel.battle.free()
+
+
+## The game as shipped: +3 to hit, damage is one d8 + 2, and both dice start empty.
+func _test_scene_dice_defaults() -> void:
+	var battle_scene: PackedScene = load(BATTLE_SCENE_PATH)
+	var battle := battle_scene.instantiate()
+	add_child(battle)
+	_check(battle.get("damage_die") == 8, "the damage die must be a d8")
+	_check(battle.get("damage_bonus") == 2, "the damage bonus must be 2")
+	_check(battle.get("attack_bonus") == 3, "the attack bonus must be 3")
+	var d20: DieView = battle.get_node("%AttackDie")
+	var d8: DieView = battle.get_node("%DamageDie")
+	_check(d20.sides == 20 and d8.sides == 8, "the screen must show a d20 and a d8")
+	_check(d20.face_text.is_empty() and d8.face_text.is_empty(), "dice start with no number")
+	battle.free()

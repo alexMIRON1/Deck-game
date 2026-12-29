@@ -2,8 +2,8 @@ extends "res://tools/demo_player.gd"
 ## Example demo: walk, hit, and end the turn. Copy it for a new pull request and show
 ## the part that changed.
 
-## Dice sequence that starts with 14 on the d20 and 3 on the d4: a hit for 5.
-const HITTING_SEED: int = 10
+## Dice sequence: a miss (d20 3), a hit (d20 17, d8 3) and a critical (d20 20, d8 2).
+const DICE_SEED: int = 8526
 
 
 func play() -> void:
@@ -32,13 +32,31 @@ func play() -> void:
 	await tap_cell(goal)
 	check(target.cell == goal, "the enemy walked next to our unit")
 
-	await caption("Attack: tap the red cell")
-	var health_before: int = fighter.health
-	# Attacks can miss, so restart the dice at a sequence whose first attack hits.
-	autoload("Rng").start_match(HITTING_SEED)
+	var d20: Control = ui("AttackDie")
+	var d8: Control = ui("DamageDie")
+	# Attacks can miss, so restart the dice at a sequence with all three results.
+	autoload("Rng").start_match(DICE_SEED)
+
+	await caption("The enemy attacks: a miss, so the d8 does not count")
 	await tap_cell(fighter.cell)
 	await wait_for_roll()
-	check(target.has_acted, "the enemy used its attack")
-	check(fighter.health == health_before - 5,
-			"the hit for 5 took health: %d -> %d" % [health_before, fighter.health])
-	check(ui("AttackLabel").text.ends_with("Hit for 5"), "the screen shows the roll")
+	check(d20.face_text == "3" and d8.face_text == "-", "the dice show the miss")
+	check(fighter.health == 10, "a miss takes no health")
+
+	await tap_button("EndTurnButton")
+	await caption("We attack: d8 + 2 damage")
+	await tap_cell(fighter.cell)
+	await tap_cell(target.cell)
+	await wait_for_roll()
+	check(d20.face_text == "17" and d8.face_text == "3", "the dice show the hit")
+	check(target.health == 5, "3 + 2 took 5 health")
+	check(ui("AttackLabel").text.ends_with("Hit for 3 + 2 = 5"), "the words match the d8")
+
+	await tap_button("EndTurnButton")
+	await caption("A natural 20: gold dice, double damage")
+	await tap_cell(target.cell)
+	await tap_cell(fighter.cell)
+	await wait_for_roll()
+	check(d20.face_text == "20" and d8.face_text == "2", "the dice show the critical")
+	check(fighter.health == 2, "(2 + 2) x 2 took 8 health: %d left" % fighter.health)
+	await caption("Both dice stay until the next attack")

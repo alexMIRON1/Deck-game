@@ -19,8 +19,8 @@ const FLOAT_CRITICAL_FONT_SIZE: int = 40
 @export var unit_speed: int = 4     # how many cells a unit can walk in one move
 ## Added to the d20 when a unit attacks.
 @export var attack_bonus: int = 3
-## Sides of the damage die: 4 means a d4.
-@export_range(2, 100) var damage_die: int = 4
+## Sides of the damage die: 8 means a d8.
+@export_range(2, 100) var damage_die: int = 8
 ## Added to the damage die on a hit.
 @export_range(0, 100) var damage_bonus: int = 2
 ## Armor of every blue unit: d20 + attack bonus must reach it to hit them.
@@ -42,6 +42,8 @@ const FLOAT_CRITICAL_FONT_SIZE: int = 40
 @onready var play_again_button: Button = %PlayAgainButton
 @onready var match_label: Label = %MatchLabel
 @onready var attack_label: Label = %AttackLabel
+@onready var attack_die_view: DieView = %AttackDie
+@onready var damage_die_view: DieView = %DamageDie
 
 var units: Array[Unit] = []
 var selected_unit: Unit = null
@@ -61,6 +63,10 @@ func _ready() -> void:
 	play_again_button.pressed.connect(_on_play_again_pressed)
 	MatchState.turn_changed.connect(_on_turn_changed)
 	victory_panel.hide()
+	attack_die_view.sides = AttackResult.ATTACK_DIE
+	damage_die_view.sides = damage_die
+	attack_die_view.show_idle()
+	damage_die_view.show_idle()
 	_place_units()
 	_start_match()
 
@@ -157,7 +163,11 @@ func _attack(attacker: Unit, target: Unit) -> void:
 
 
 func _show_flicker_face(step: float) -> void:
-	attack_label.text = tr("Rolling... %d") % FLICKER_FACES[int(step) % FLICKER_FACES.size()]
+	var face: int = FLICKER_FACES[int(step) % FLICKER_FACES.size()]
+	attack_die_view.show_face(face)
+	damage_die_view.show_face(face % damage_die + 1)
+	# The words wait until the dice stop.
+	attack_label.text = ""
 
 
 ## The die has stopped: show the roll and apply the damage.
@@ -200,15 +210,23 @@ func _show_floating_text(result: AttackResult, cell: Vector2i) -> void:
 	board.add_child(floating)
 
 
-## Three short lines under the turn text. They stay until the next attack.
+## The two dice and three short lines under them. They stay until the next attack.
 func _show_attack(result: AttackResult) -> void:
+	var is_critical := result.outcome == AttackResult.Outcome.CRITICAL
+	attack_die_view.show_face(result.natural_roll, is_critical)
+	if result.outcome == AttackResult.Outcome.MISS:
+		damage_die_view.show_unused()
+	else:
+		damage_die_view.show_face(result.damage_roll, is_critical)
 	# Literal tr() calls, so the translation tool can find these strings.
 	var outcome_line: String = tr("Miss")
 	match result.outcome:
 		AttackResult.Outcome.HIT:
-			outcome_line = tr("Hit for %d") % result.damage
+			outcome_line = tr("Hit for %d + %d = %d") % [
+					result.damage_roll, result.damage_bonus, result.damage]
 		AttackResult.Outcome.CRITICAL:
-			outcome_line = tr("Critical hit! %d damage") % result.damage
+			outcome_line = tr("Critical! (%d + %d) x 2 = %d") % [
+					result.damage_roll, result.damage_bonus, result.damage]
 	attack_label.text = "\n".join([
 		tr("Rolled %d + %d = %d") % [result.natural_roll, result.attack_bonus, result.total()],
 		tr("Needed %d") % result.armor,
