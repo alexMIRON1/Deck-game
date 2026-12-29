@@ -103,6 +103,8 @@ All code rules (GDScript style, typing, signals, autoloads, randomness and input
 ## Git
 
 - Branch per task; commit messages in imperative mood ("Add turn order").
+- Open every PR with the `create-pr` skill (`.claude/skills/create-pr/`): it has the
+  description template and the steps to record a test video of the game.
 - Ask the developer before pushing or opening a PR. He merges the PR on GitHub, then clicks
   **Fetch origin → Pull origin** in GitHub Desktop and opens Godot.
   His local folder: `D:\Deck game`.
