@@ -15,6 +15,7 @@ var attack_bonus: int = 0
 var armor: int = 0        # the target's armor: the total needed to hit
 var outcome: Outcome = Outcome.MISS
 var damage_roll: int = 0  # what the damage die showed
+var damage_bonus: int = 0
 var damage: int = 0
 
 
@@ -29,6 +30,7 @@ static func resolve(
 	result.attack_bonus = new_attack_bonus
 	result.armor = target_armor
 	result.damage_roll = new_damage_roll
+	result.damage_bonus = new_damage_bonus
 
 	if new_natural_roll == NATURAL_CRITICAL:
 		result.outcome = Outcome.CRITICAL

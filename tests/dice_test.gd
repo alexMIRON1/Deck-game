@@ -45,6 +45,7 @@ func _ready() -> void:
 	_test_both_sides_can_start()
 	_test_round_counter()
 	_test_scene_dice_defaults()
+	await _test_bonuses_fly_into_the_dice()
 	_test_battle_uses_match_number()
 	_test_attack_rules()
 	_test_attack_distribution()
@@ -282,9 +283,9 @@ func _test_battle_attacks_use_the_dice() -> void:
 			var d8: DieView = battle.get_node("%DamageDie")
 			var missed := wanted.outcome == AttackResult.Outcome.MISS
 			var critical := wanted.outcome == AttackResult.Outcome.CRITICAL
-			_check(d20.face_text == str(wanted.natural_roll), "%s: the d20 shows %s" % [where, d20.face_text])
+			_check(d20.face_text == str(wanted.total()), "%s: the d20 shows %s" % [where, d20.face_text])
 			_check(d20.visible and d8.visible != missed, "%s: the d8 shows only on a hit" % where)
-			_check(missed or d8.face_text == str(wanted.damage_roll),
+			_check(missed or d8.face_text == str(wanted.damage),
 					"%s: the d8 shows %s" % [where, d8.face_text])
 			_check(d20.highlighted == critical and (d8.visible and d8.highlighted) == critical,
 					"%s: the dice are gold only on a critical" % where)
@@ -331,6 +332,7 @@ func _start_duel(flicker: float, number: int = 1) -> Duel:
 	duel.battle.set("attack_bonus", 3)
 	duel.battle.set("damage_die", 8)
 	duel.battle.set("damage_bonus", 2)
+	duel.battle.set("bonus_duration", flicker)
 	add_child(duel.battle)
 	duel.board = duel.battle.get_node("%Board")
 	var units: Array = duel.battle.get("units")
@@ -413,10 +415,10 @@ func _test_roll_blocks_taps_until_it_ends() -> void:
 	await _wait_for_roll(duel.battle)
 	var damage := FULL_HEALTH - duel.target.health
 	_check(damage > 0, "the hit must take health after the roll")
-	_check(d8.face_text == str(damage - 2),
-			"the d8 must show %d, got %s" % [damage - 2, d8.face_text])
-	_check(shown_before_d8 == str(natural_roll),
-			"the d20 must show the real roll before the d8 is thrown")
+	_check(d8.face_text == str(damage),
+			"the d8 must end on the damage %d, got %s" % [damage, d8.face_text])
+	_check(shown_before_d8 == str(natural_roll + 3),
+			"the d20 must show roll + 3 before the d8 is thrown, got %s" % shown_before_d8)
 	_check(label.text == "Needed 0", "only the needed number must show, got '%s'" % label.text)
 	_check(not button.disabled, "End turn must work again after the roll")
 	_check(duel.battle.get("selected_unit") == duel.attacker,
@@ -541,7 +543,7 @@ func _test_freeing_during_a_roll() -> void:
 	var duel := _start_duel(SHORT_FLICKER)
 	duel.attack()
 	duel.battle.free()
-	await _seconds(SHORT_FLICKER + 0.1)
+	await _seconds(SHORT_FLICKER * 5 + 0.1) # longer than the whole roll would have taken
 
 	# The whole scene, while the Victory panel is waiting.
 	duel = _start_duel(0.0)
@@ -587,3 +589,45 @@ func _test_scene_dice_defaults() -> void:
 	_check(d20.sides == 20 and d8.sides == 8, "the screen must show a d20 and a d8")
 	_check(not d20.visible and not d8.visible, "no dice before anything is rolled")
 	battle.free()
+
+
+## Watches a hit and a critical frame by frame: each die lands on the bare roll, the bonus
+## appears beside it, and only then does the number change.
+func _test_bonuses_fly_into_the_dice() -> void:
+	for critical: bool in [false, true]:
+		var number := 0
+		var natural_roll := 0
+		var damage_roll := 0
+		var found := false
+		while not found and number < MATCHES:
+			number += 1
+			Rng.start_match(number)
+			Rng.roll_die(MatchState.TEAM_ORDER.size())
+			natural_roll = Rng.roll_die(AttackResult.ATTACK_DIE)
+			damage_roll = Rng.roll_die(8)
+			found = (natural_roll == 20) if critical else (natural_roll >= 7 and natural_roll < 20)
+		var duel := _start_duel(SHORT_FLICKER, number)
+		duel.target.health = 100
+		var d20: DieView = duel.battle.get_node("%AttackDie")
+		var d8: DieView = duel.battle.get_node("%DamageDie")
+		duel.attack()
+		# Every new "die:number:bonus" seen once the die has stopped tumbling.
+		var seen: Array[String] = []
+		while duel.battle.get("is_rolling"):
+			await get_tree().process_frame
+			for die: DieView in [d20, d8]:
+				var state := "%d:%s:%s" % [die.sides, die.face_text, die.bonus_text]
+				if die.visible and not die.bonus_text.is_empty() and not seen.has(state):
+					seen.append(state)
+		var expected: Array[String] = [
+			"20:%d:+3" % natural_roll,
+			"8:%d:+2" % damage_roll,
+		]
+		if critical:
+			expected.append("8:%d:x2" % (damage_roll + 2))
+		_check(seen == expected, "bonuses seen %s, expected %s" % [seen, expected])
+		var damage := (damage_roll + 2) * (2 if critical else 1)
+		_check(d20.face_text == str(natural_roll + 3), "the d20 must end on the total")
+		_check(d8.face_text == str(damage), "the d8 must end on %d, got %s" % [damage, d8.face_text])
+		_check(d20.bonus_text.is_empty() and d8.bonus_text.is_empty(), "no bonus left over")
+		duel.battle.free()

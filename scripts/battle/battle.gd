@@ -27,6 +27,8 @@ const FLOAT_CRITICAL_FONT_SIZE: int = 40
 @export var red_armor: int = 10
 ## Seconds each die tumbles before it lands. 0 = no animation.
 @export_range(0.0, 3.0, 0.05) var flicker_duration: float = 0.6
+## Seconds a bonus ("+3", "x2") takes to fly into a landed die. 0 = show the total at once.
+@export_range(0.0, 3.0, 0.05) var bonus_duration: float = 0.6
 ## Seconds between the last kill and the Victory panel, to see the winning roll. 0 = at once.
 @export_range(0.0, 5.0, 0.1) var victory_delay: float = 1.0
 ## Match number to play. 0 = a new fight every time, any other number repeats that fight.
@@ -157,17 +159,47 @@ func _attack(attacker: Unit, target: Unit) -> void:
 	# A tween made by this node stops with it, so reloading mid-roll is safe.
 	var tween := create_tween()
 	tween.tween_method(attack_die_view.animate, 0.0, 1.0, flicker_duration)
-	tween.tween_callback(_show_attack_die.bind(result))
+	tween.tween_callback(_land_attack_die.bind(result))
+	if result.attack_bonus != 0:
+		_tween_bonus(tween, attack_die_view, "%+d" % result.attack_bonus,
+				result.natural_roll, result.total())
 	# The damage die is only thrown when the attack lands.
 	if result.outcome != AttackResult.Outcome.MISS:
 		tween.tween_interval(flicker_duration * DIE_PAUSE_SHARE)
 		tween.tween_method(damage_die_view.animate, 0.0, 1.0, flicker_duration)
+		tween.tween_callback(_land_damage_die.bind(result))
+		_tween_damage_bonuses(tween, result)
 	tween.tween_callback(_finish_attack.bind(target_id, result))
 
 
-func _show_attack_die(result: AttackResult) -> void:
-	var is_critical := result.outcome == AttackResult.Outcome.CRITICAL
-	attack_die_view.show_face(result.natural_roll, is_critical)
+## The d20 as it lands, before the bonus is added.
+func _land_attack_die(result: AttackResult) -> void:
+	attack_die_view.show_face(
+			result.natural_roll, result.outcome == AttackResult.Outcome.CRITICAL)
+
+
+func _land_damage_die(result: AttackResult) -> void:
+	damage_die_view.show_face(
+			result.damage_roll, result.outcome == AttackResult.Outcome.CRITICAL)
+
+
+## The damage bonus flies in first, then the doubling of a critical. The die ends on the
+## damage the target takes.
+func _tween_damage_bonuses(tween: Tween, result: AttackResult) -> void:
+	var with_bonus: int = maxi(result.damage_roll + result.damage_bonus, 0)
+	if result.damage_bonus != 0:
+		_tween_bonus(tween, damage_die_view, "%+d" % result.damage_bonus,
+				result.damage_roll, with_bonus)
+	if result.outcome == AttackResult.Outcome.CRITICAL:
+		_tween_bonus(tween, damage_die_view, "x%d" % AttackResult.CRITICAL_MULTIPLIER,
+				with_bonus, result.damage)
+
+
+func _tween_bonus(
+		tween: Tween, die: DieView, label: String, from_value: int, to_value: int) -> void:
+	if bonus_duration > 0.0:
+		tween.tween_method(
+				die.animate_bonus.bind(label, from_value, to_value), 0.0, 1.0, bonus_duration)
 
 
 ## Put away the dice and their text.
@@ -217,13 +249,12 @@ func _show_floating_text(result: AttackResult, cell: Vector2i) -> void:
 	board.add_child(floating)
 
 
-## The landed dice and the number the d20 had to reach. The damage is not written here:
-## it floats over the unit that was hit.
+## The dice with their bonuses added, and the number the d20 had to reach.
 func _show_attack(result: AttackResult) -> void:
-	_show_attack_die(result)
+	var is_critical := result.outcome == AttackResult.Outcome.CRITICAL
+	attack_die_view.show_face(result.total(), is_critical)
 	if result.outcome != AttackResult.Outcome.MISS:
-		damage_die_view.show_face(
-				result.damage_roll, result.outcome == AttackResult.Outcome.CRITICAL)
+		damage_die_view.show_face(result.damage, is_critical)
 	attack_label.text = tr("Needed %d") % result.armor
 
 

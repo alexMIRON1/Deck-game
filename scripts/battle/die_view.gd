@@ -16,6 +16,13 @@ const TUMBLE_STEPS: int = 12
 const TUMBLE_SPINS: float = 2.0
 const TUMBLE_BOUNCES: float = 3.0
 const HOP_HEIGHT: float = 14.0
+const COLOR_BONUS := Color(0.45, 0.95, 0.55)
+const BONUS_FONT_SIZE: int = 30
+## Shares of the bonus animation: it pops up, waits, then flies into the die.
+const BONUS_GROWN: float = 0.2
+const BONUS_LEAVES: float = 0.45
+const BONUS_ARRIVES: float = 0.75
+const NUMBER_POP: float = 0.4 # how much the number swells when the bonus lands
 
 ## Number of sides. 20 is drawn as a d20, anything else as the eight-sided diamond.
 @export var sides: int = 20:
@@ -29,6 +36,10 @@ var highlighted: bool = false
 ## Where the shape is in its tumble: turned by `spin` radians, lifted by `hop` pixels.
 var spin: float = 0.0
 var hop: float = 0.0
+## The bonus on its way into the die ("+3", "x2"), empty when there is none.
+var bonus_text: String = ""
+var bonus_progress: float = 0.0 # 0 = just appeared, 1 = reached the number
+var number_scale: float = 1.0
 
 
 ## One frame of the roll; `progress` goes from 0 (thrown) to 1 (landed).
@@ -39,6 +50,8 @@ func animate(progress: float) -> void:
 	var step := int(progress * TUMBLE_STEPS) % TUMBLE_FACES.size()
 	face_text = str(TUMBLE_FACES[step] % sides + 1)
 	highlighted = false
+	bonus_text = ""
+	number_scale = 1.0
 	show()
 	queue_redraw()
 
@@ -49,7 +62,24 @@ func show_face(value: int, gold: bool = false) -> void:
 	highlighted = gold
 	spin = 0.0
 	hop = 0.0
+	bonus_text = ""
+	number_scale = 1.0
 	show()
+	queue_redraw()
+
+
+## One frame of a bonus being added to a landed die: `label` appears beside it and flies in,
+## then the number changes from `from_value` to `to_value`. `progress` goes from 0 to 1.
+func animate_bonus(progress: float, label: String, from_value: int, to_value: int) -> void:
+	if progress < BONUS_ARRIVES:
+		face_text = str(from_value)
+		bonus_text = label
+		bonus_progress = progress / BONUS_ARRIVES
+		number_scale = 1.0
+	else:
+		face_text = str(to_value)
+		bonus_text = ""
+		number_scale = 1.0 + NUMBER_POP * (1.0 - progress) / (1.0 - BONUS_ARRIVES)
 	queue_redraw()
 
 
@@ -66,15 +96,34 @@ func _draw() -> void:
 		_draw_d8(Vector2.ZERO, radius, edge)
 
 	var font := ThemeDB.fallback_font
-	var baseline := Vector2(-rest.x, NUMBER_FONT_SIZE * 0.35)
+	var number_size := roundi(NUMBER_FONT_SIZE * number_scale)
+	var baseline := Vector2(-rest.x, number_size * 0.35)
 	draw_string_outline(font, baseline, face_text, HORIZONTAL_ALIGNMENT_CENTER, size.x,
-			NUMBER_FONT_SIZE, 8, Color.BLACK)
+			number_size, 8, Color.BLACK)
 	draw_string(font, baseline, face_text, HORIZONTAL_ALIGNMENT_CENTER, size.x,
-			NUMBER_FONT_SIZE, COLOR_CRITICAL if highlighted else Color.WHITE)
+			number_size, COLOR_CRITICAL if highlighted else Color.WHITE)
 	# The die's name stays still under it.
 	draw_set_transform(Vector2.ZERO)
 	draw_string(font, Vector2(0.0, size.x + NAME_FONT_SIZE), tr("d%d") % sides,
 			HORIZONTAL_ALIGNMENT_CENTER, size.x, NAME_FONT_SIZE, COLOR_EDGE)
+	if not bonus_text.is_empty():
+		_draw_bonus(font, rest)
+
+
+## The bonus starts at the die's upper right corner and ends on its number.
+func _draw_bonus(font: Font, die_center: Vector2) -> void:
+	var corner := Vector2(size.x - 8.0, 12.0)
+	var flight := clampf(
+			(bonus_progress * BONUS_ARRIVES - BONUS_LEAVES) / (BONUS_ARRIVES - BONUS_LEAVES),
+			0.0, 1.0)
+	var grown := clampf(bonus_progress * BONUS_ARRIVES / BONUS_GROWN, 0.0, 1.0)
+	var font_size := roundi(BONUS_FONT_SIZE * lerpf(0.4, 1.0, grown))
+	var at := corner.lerp(die_center, flight * flight)
+	var baseline := at + Vector2(-die_center.x, font_size * 0.35)
+	draw_string_outline(font, baseline, bonus_text, HORIZONTAL_ALIGNMENT_CENTER, size.x,
+			font_size, 8, Color.BLACK)
+	draw_string(font, baseline, bonus_text, HORIZONTAL_ALIGNMENT_CENTER, size.x,
+			font_size, COLOR_BONUS)
 
 
 ## A d20 seen face-on: a hexagon with one triangle face towards the player.
