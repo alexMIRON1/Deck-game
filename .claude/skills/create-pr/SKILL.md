@@ -29,6 +29,8 @@ and write in "AI testing" what was checked instead.
    - Play through taps. If a state must be set up directly to keep it short, say so in the PR.
 3. Record: `tools/record_video.sh /tmp/demo.gd /tmp/pr-video/<short-name>.mp4`.
    It writes the mp4 and a GIF with the same name, and fails if a check or the game fails.
+   If Godot stops with "Illegal instruction" in a cloud session, run it again with
+   `GALLIUM_OVERRIDE_CPU_CAPS=sse4.1` in front (the software screen driver, not the game).
 4. **Look at the result** before using it. Make a sheet of frames and open the picture:
    `ffmpeg -y -i VIDEO.mp4 -vf "fps=1/2,scale=426:-1,tile=3x7" -frames:v 1 sheet.png`
    If the change cannot be seen, fix the demo and record again.

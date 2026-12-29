@@ -2,6 +2,9 @@ extends "res://tools/demo_player.gd"
 ## Example demo: walk, hit, and end the turn. Copy it for a new pull request and show
 ## the part that changed.
 
+## Dice sequence that starts with 14 on the d20 and 3 on the d4: a hit for 5.
+const HITTING_SEED: int = 10
+
 
 func play() -> void:
 	var match_state := autoload("MatchState")
@@ -31,7 +34,10 @@ func play() -> void:
 
 	await caption("Attack: tap the red cell")
 	var health_before: int = fighter.health
+	# Attacks can miss, so restart the dice at a sequence whose first attack hits.
+	autoload("Rng").start_match(HITTING_SEED)
 	await tap_cell(fighter.cell)
 	check(target.has_acted, "the enemy used its attack")
-	# Once attacks can miss (dice), give the demo a fixed seed so that this one hits.
-	check(fighter.health < health_before, "the hit took health: %d -> %d" % [health_before, fighter.health])
+	check(fighter.health == health_before - 5,
+			"the hit for 5 took health: %d -> %d" % [health_before, fighter.health])
+	check(ui("AttackLabel").text.ends_with("Hit for 5"), "the screen shows the roll")
