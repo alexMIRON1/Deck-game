@@ -33,4 +33,5 @@ func play() -> void:
 	var health_before: int = fighter.health
 	await tap_cell(fighter.cell)
 	check(target.has_acted, "the enemy used its attack")
-	print("Health of the unit that was hit: %d -> %d" % [health_before, fighter.health])
+	# Once attacks can miss (dice), give the demo a fixed seed so that this one hits.
+	check(fighter.health < health_before, "the hit took health: %d -> %d" % [health_before, fighter.health])

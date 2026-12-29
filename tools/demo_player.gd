@@ -5,6 +5,7 @@ extends SceneTree
 
 const TAP_COLOR := Color(1.0, 0.88, 0.3)
 
+var _checks: int = 0
 var _failures: int = 0
 var _caption: Label
 var _ring: Line2D
@@ -25,6 +26,8 @@ func _run() -> void:
 	_add_overlay()
 	await wait(1.0)
 	await play()
+	if _checks == 0:
+		check(false, "the demo checked something")
 	await wait(1.5)
 	print("DEMO FINISHED, failed checks: %d" % _failures)
 	quit(1 if _failures > 0 else 0)
@@ -44,6 +47,7 @@ func caption(text: String) -> void:
 ## A real check: a failed one makes the recording script fail.
 func check(passed: bool, what: String) -> void:
 	print(("CHECK OK: " if passed else "CHECK FAILED: ") + what)
+	_checks += 1
 	if not passed:
 		_failures += 1
 
@@ -67,7 +71,11 @@ func tap_cell(cell: Vector2i) -> void:
 
 func tap_button(unique_name: String) -> void:
 	var button: Button = ui(unique_name)
-	check(button.is_visible_in_tree() and not button.disabled, "%s can be pressed" % unique_name)
+	# A panel that was just shown gets its final place a moment later.
+	await wait(0.1)
+	# Only a failure counts as a check here: pressing a button proves nothing by itself.
+	if not button.is_visible_in_tree() or button.disabled:
+		check(false, "%s can be pressed" % unique_name)
 	await tap(button.get_global_rect().get_center())
 
 

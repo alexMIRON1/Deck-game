@@ -43,7 +43,8 @@ connection refuses files (checked 29 Dec 2026). So the PR shows the GIF, and the
 the project thread.
 
 1. Commit the GIF on the PR branch as `docs/pr-media/<short-name>.gif` and note that commit's
-   full hash. Keep it under 5 MB; it stays in the git history.
+   full hash. Keep it under 5 MB, because it stays in the
+   git history; if it is bigger, make the demo shorter.
 2. Remove it again in the next commit, so the merged game does not carry it.
    Do not squash or rewrite these two commits: the link needs the first one.
 3. Push. The link by hash keeps working after the file is removed:

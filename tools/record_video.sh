@@ -7,6 +7,7 @@
 set -euo pipefail
 
 [ $# -eq 2 ] || { echo "Usage: tools/record_video.sh DEMO.gd OUT.mp4"; exit 2; }
+[[ "$2" == *.mp4 ]] || { echo "FAIL: the output name must end in .mp4"; exit 2; }
 demo="$(realpath "$1")"
 out="$(realpath -m "$2")"
 cd "$(dirname "$0")/.."
@@ -22,16 +23,17 @@ fi
 
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
-"$GODOT" --headless --path . --import >"$work/import.log" 2>&1 || { cat "$work/import.log"; exit 1; }
+# timeout stops an endless loop that never reaches the next frame.
+timeout 120 "$GODOT" --headless --path . --import >"$work/import.log" 2>&1 || { cat "$work/import.log"; exit 1; }
 
 # --write-movie saves every frame, so the video is smooth even on a slow machine.
 # --quit-after stops a stuck demo after 2 minutes of video (3600 frames at 30 per second).
 status=0
-"${screen[@]}" "$GODOT" --path . --audio-driver Dummy --resolution 1280x720 \
+timeout 300 "${screen[@]}" "$GODOT" --path . --audio-driver Dummy --resolution 1280x720 \
 	--write-movie "$work/raw.avi" --fixed-fps 30 --quit-after 3600 \
 	--script "$demo" >"$work/run.log" 2>&1 || status=$?
 
-grep -E '^(CHECK|DEMO|Health)' "$work/run.log" || true
+grep -E '^(CHECK|DEMO)' "$work/run.log" || true
 if [ "$status" -ne 0 ] || ! grep -q '^DEMO FINISHED, failed checks: 0$' "$work/run.log" \
 		|| grep -qE 'SCRIPT ERROR|Parse Error|^ERROR' "$work/run.log"; then
 	echo "FAIL: the demo did not pass (exit code $status). Godot output:"
