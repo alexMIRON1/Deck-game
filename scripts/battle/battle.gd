@@ -155,10 +155,11 @@ func _attack(attacker: Unit, target: Unit) -> void:
 	# The attack is used up, so the red cells go at once.
 	attackable_units = []
 	board.set_attack_cells({})
-	attack_die_view.animate(0.0)
+	attack_die_view.animate(0.0, result.natural_roll)
 	# A tween made by this node stops with it, so reloading mid-roll is safe.
 	var tween := create_tween()
-	tween.tween_method(attack_die_view.animate, 0.0, 1.0, flicker_duration)
+	tween.tween_method(
+			attack_die_view.animate.bind(result.natural_roll), 0.0, 1.0, flicker_duration)
 	tween.tween_callback(_land_attack_die.bind(result))
 	if result.attack_bonus != 0:
 		_tween_bonus(tween, attack_die_view, "%+d" % result.attack_bonus,
@@ -166,7 +167,8 @@ func _attack(attacker: Unit, target: Unit) -> void:
 	# The damage die is only thrown when the attack lands.
 	if result.outcome != AttackResult.Outcome.MISS:
 		tween.tween_interval(flicker_duration * DIE_PAUSE_SHARE)
-		tween.tween_method(damage_die_view.animate, 0.0, 1.0, flicker_duration)
+		tween.tween_method(
+				damage_die_view.animate.bind(result.damage_roll), 0.0, 1.0, flicker_duration)
 		tween.tween_callback(_land_damage_die.bind(result))
 		_tween_damage_bonuses(tween, result)
 	tween.tween_callback(_finish_attack.bind(target_id, result))

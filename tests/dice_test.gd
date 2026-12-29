@@ -46,6 +46,7 @@ func _ready() -> void:
 	_test_round_counter()
 	_test_scene_dice_defaults()
 	await _test_bonuses_fly_into_the_dice()
+	_test_dice_land_on_the_roll()
 	_test_battle_uses_match_number()
 	_test_attack_rules()
 	_test_attack_distribution()
@@ -381,14 +382,11 @@ func _test_roll_blocks_taps_until_it_ends() -> void:
 	_check(label.text.is_empty(), "no words while the dice roll")
 	_check(button.disabled, "End turn must be disabled during the roll")
 	_check(duel.board.attack_cells.is_empty(), "red cells must go when the roll starts")
-	var first_face := d20.face_text
-	var turned := false
-	while duel.battle.get("is_rolling") and (d20.face_text == first_face or not turned):
+	var first_turn := d20.orientation
+	while duel.battle.get("is_rolling") and d20.orientation.is_equal_approx(first_turn):
 		await get_tree().process_frame
-		turned = turned or d20.spin != 0.0
-	_check(turned, "the d20 must tumble")
-	_check(duel.battle.get("is_rolling") and d20.face_text != first_face,
-			"the die faces must change while it rolls")
+	_check(duel.battle.get("is_rolling") and d20.spin != 0.0
+			and not d20.orientation.is_equal_approx(first_turn), "the d20 must tumble")
 
 	# Give everything back, so that only the roll itself can stop these taps.
 	duel.attacker.has_acted = false
@@ -631,3 +629,22 @@ func _test_bonuses_fly_into_the_dice() -> void:
 		_check(d8.face_text == str(damage), "the d8 must end on %d, got %s" % [damage, d8.face_text])
 		_check(d20.bonus_text.is_empty() and d8.bonus_text.is_empty(), "no bonus left over")
 		duel.battle.free()
+
+
+## Every number must be on the die once, and a landed die must turn that face to the player.
+func _test_dice_land_on_the_roll() -> void:
+	for sides: int in [20, 8]:
+		var die := DieView.new()
+		die.sides = sides
+		add_child(die)
+		var landed_on := {}
+		for value in range(1, sides + 1):
+			die.show_face(value)
+			_check(die.front_number() == value,
+					"d%d shows the face %d, not %d" % [sides, die.front_number(), value])
+			# The end of the tumble is the same place, so nothing jumps on landing.
+			die.animate(1.0, value)
+			_check(die.front_number() == value, "d%d must tumble onto %d" % [sides, value])
+			landed_on[die.front_number()] = true
+		_check(landed_on.size() == sides, "d%d must have %d different faces" % [sides, sides])
+		die.free()
