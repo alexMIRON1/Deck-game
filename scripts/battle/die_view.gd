@@ -20,9 +20,6 @@ const CAMERA_DISTANCE: float = 6.0
 const LIGHT := Vector3(-0.4, 0.6, 0.7)
 const SHADE_DARK: float = 0.45
 const SHADE_LIGHT: float = 1.2
-## A landed die leans back a little, so its sides still show.
-const REST_TILT_X: float = -0.22
-const REST_TILT_Y: float = 0.26
 const TUMBLE_AXIS := Vector3(0.8, 0.5, 0.33)
 const TUMBLE_TURNS: float = 2.5
 const TUMBLE_BOUNCES: float = 3.0
@@ -139,6 +136,12 @@ func _printed_number(face: Face) -> int:
 	return (face.number - 1) % sides + 1
 
 
+## How far the middle of that face is from the middle of the die, seen by the player.
+func front_offset() -> Vector2:
+	var middle := orientation * _front_face().center
+	return Vector2(middle.x, middle.y)
+
+
 func _front_face() -> Face:
 	var front: Face = _faces[0]
 	for face in _faces:
@@ -157,8 +160,8 @@ func _turn_to(value: int, angle: float) -> void:
 			var right := face.up.cross(face.normal)
 			# The transpose turns the face's own directions into the screen's.
 			var landed := Basis(right, face.up, face.normal).transposed()
-			var tilt := Basis(Vector3.RIGHT, REST_TILT_X) * Basis(Vector3.UP, REST_TILT_Y)
-			orientation = Basis(TUMBLE_AXIS.normalized(), angle) * tilt * landed
+			# Landed, the face looks straight at the player, so its number is in the middle.
+			orientation = Basis(TUMBLE_AXIS.normalized(), angle) * landed
 
 
 ## Every three corners that are all one edge apart make a face.

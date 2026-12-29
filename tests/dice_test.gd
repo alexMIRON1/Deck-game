@@ -655,6 +655,8 @@ func _test_dice_land_on_the_roll() -> void:
 		var landed_on := {}
 		for value in range(1, sides + 1):
 			die.show_face(value)
+			_check(die.front_offset().length() < 0.001,
+					"d%d: the number %d must sit in the middle of the die" % [sides, value])
 			_check(die.front_number() == value,
 					"d%d shows the face %d, not %d" % [sides, die.front_number(), value])
 			# The end of the tumble is the same place, so nothing jumps on landing.
