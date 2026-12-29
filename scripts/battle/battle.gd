@@ -162,7 +162,7 @@ func _attack(attacker: Unit, target: Unit) -> void:
 			attack_die_view.animate.bind(result.natural_roll), 0.0, 1.0, flicker_duration)
 	tween.tween_callback(_land_attack_die.bind(result))
 	if result.attack_bonus != 0:
-		_tween_bonus(tween, attack_die_view, "%+d" % result.attack_bonus,
+		_tween_bonus(tween, attack_die_view, tr("%+d") % result.attack_bonus,
 				result.natural_roll, result.total())
 	# The damage die is only thrown when the attack lands.
 	if result.outcome != AttackResult.Outcome.MISS:
@@ -190,18 +190,20 @@ func _land_damage_die(result: AttackResult) -> void:
 func _tween_damage_bonuses(tween: Tween, result: AttackResult) -> void:
 	var with_bonus: int = maxi(result.damage_roll + result.damage_bonus, 0)
 	if result.damage_bonus != 0:
-		_tween_bonus(tween, damage_die_view, "%+d" % result.damage_bonus,
+		_tween_bonus(tween, damage_die_view, tr("%+d") % result.damage_bonus,
 				result.damage_roll, with_bonus)
 	if result.outcome == AttackResult.Outcome.CRITICAL:
-		_tween_bonus(tween, damage_die_view, "x%d" % AttackResult.CRITICAL_MULTIPLIER,
+		_tween_bonus(tween, damage_die_view, tr("x%d") % AttackResult.CRITICAL_MULTIPLIER,
 				with_bonus, result.damage)
 
 
 func _tween_bonus(
 		tween: Tween, die: DieView, label: String, from_value: int, to_value: int) -> void:
-	if bonus_duration > 0.0:
-		tween.tween_method(
-				die.animate_bonus.bind(label, from_value, to_value), 0.0, 1.0, bonus_duration)
+	if bonus_duration <= 0.0:
+		tween.tween_callback(die.show_total.bind(to_value))
+		return
+	tween.tween_method(
+			die.animate_bonus.bind(label, from_value, to_value), 0.0, 1.0, bonus_duration)
 
 
 ## Put away the dice and their text.
@@ -254,9 +256,12 @@ func _show_floating_text(result: AttackResult, cell: Vector2i) -> void:
 ## The dice with their bonuses added, and the number the d20 had to reach.
 func _show_attack(result: AttackResult) -> void:
 	var is_critical := result.outcome == AttackResult.Outcome.CRITICAL
-	attack_die_view.show_face(result.total(), is_critical)
+	# Turn to the roll, then write the total on it, so a landed die never moves again.
+	_land_attack_die(result)
+	attack_die_view.show_total(result.total())
 	if result.outcome != AttackResult.Outcome.MISS:
-		damage_die_view.show_face(result.damage, is_critical)
+		_land_damage_die(result)
+		damage_die_view.show_total(result.damage)
 	attack_label.text = tr("Needed %d") % result.armor
 
 

@@ -47,6 +47,7 @@ func _ready() -> void:
 	_test_scene_dice_defaults()
 	await _test_bonuses_fly_into_the_dice()
 	_test_dice_land_on_the_roll()
+	await _test_no_bonus_animation()
 	_test_battle_uses_match_number()
 	_test_attack_rules()
 	_test_attack_distribution()
@@ -611,12 +612,20 @@ func _test_bonuses_fly_into_the_dice() -> void:
 		duel.attack()
 		# Every new "die:number:bonus" seen once the die has stopped tumbling.
 		var seen: Array[String] = []
+		# Every "die:number" that swells right after a bonus lands.
+		var landed: Array[String] = []
+		var d20_rest := Basis.IDENTITY
 		while duel.battle.get("is_rolling"):
 			await get_tree().process_frame
 			for die: DieView in [d20, d8]:
 				var state := "%d:%s:%s" % [die.sides, die.face_text, die.bonus_text]
 				if die.visible and not die.bonus_text.is_empty() and not seen.has(state):
 					seen.append(state)
+					if die == d20:
+						d20_rest = d20.orientation
+				var total := "%d:%s" % [die.sides, die.face_text]
+				if die.visible and die.number_scale > 1.0 and not landed.has(total):
+					landed.append(total)
 		var expected: Array[String] = [
 			"20:%d:+3" % natural_roll,
 			"8:%d:+2" % damage_roll,
@@ -625,6 +634,11 @@ func _test_bonuses_fly_into_the_dice() -> void:
 			expected.append("8:%d:x2" % (damage_roll + 2))
 		_check(seen == expected, "bonuses seen %s, expected %s" % [seen, expected])
 		var damage := (damage_roll + 2) * (2 if critical else 1)
+		var totals: Array[String] = ["20:%d" % (natural_roll + 3), "8:%d" % (damage_roll + 2)]
+		if critical:
+			totals.append("8:%d" % damage)
+		_check(landed == totals, "totals seen %s, expected %s" % [landed, totals])
+		_check(d20.orientation.is_equal_approx(d20_rest), "a landed die must not move again")
 		_check(d20.face_text == str(natural_roll + 3), "the d20 must end on the total")
 		_check(d8.face_text == str(damage), "the d8 must end on %d, got %s" % [damage, d8.face_text])
 		_check(d20.bonus_text.is_empty() and d8.bonus_text.is_empty(), "no bonus left over")
@@ -633,7 +647,8 @@ func _test_bonuses_fly_into_the_dice() -> void:
 
 ## Every number must be on the die once, and a landed die must turn that face to the player.
 func _test_dice_land_on_the_roll() -> void:
-	for sides: int in [20, 8]:
+	# 6 and 12 have no shape of their own, but the roll must still be what is shown.
+	for sides: int in [20, 8, 6, 12]:
 		var die := DieView.new()
 		die.sides = sides
 		add_child(die)
@@ -646,5 +661,32 @@ func _test_dice_land_on_the_roll() -> void:
 			die.animate(1.0, value)
 			_check(die.front_number() == value, "d%d must tumble onto %d" % [sides, value])
 			landed_on[die.front_number()] = true
-		_check(landed_on.size() == sides, "d%d must have %d different faces" % [sides, sides])
+		_check(landed_on.size() == sides, "d%d must show %d different numbers" % [sides, sides])
 		die.free()
+
+
+## With the bonus animation off, or nothing to add, the totals still show and nothing flies.
+func _test_no_bonus_animation() -> void:
+	for attack_bonus: int in [3, 0]:
+		var duel := _start_duel(TINY_FLICKER)
+		duel.battle.set("bonus_duration", 0.0 if attack_bonus == 3 else TINY_FLICKER)
+		duel.battle.set("attack_bonus", attack_bonus)
+		duel.target.armor = 0
+		Rng.start_match(1)
+		Rng.roll_die(MatchState.TEAM_ORDER.size())
+		var wanted := str(Rng.roll_die(AttackResult.ATTACK_DIE) + attack_bonus)
+		Rng.start_match(1)
+		Rng.roll_die(MatchState.TEAM_ORDER.size())
+		var d20: DieView = duel.battle.get_node("%AttackDie")
+		var d8: DieView = duel.battle.get_node("%DamageDie")
+		duel.attack()
+		var flew := false
+		while duel.battle.get("is_rolling") and not d8.visible:
+			await get_tree().process_frame
+			flew = flew or not d20.bonus_text.is_empty()
+		_check(duel.battle.get("is_rolling") and d20.face_text == wanted,
+				"bonus %d: the d20 must show %s before the d8, got %s"
+				% [attack_bonus, wanted, d20.face_text])
+		_check(not flew, "bonus %d: nothing must fly into the d20" % attack_bonus)
+		await _wait_for_roll(duel.battle)
+		duel.battle.free()

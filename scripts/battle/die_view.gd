@@ -56,6 +56,9 @@ var number_scale: float = 1.0
 var orientation := Basis.IDENTITY
 
 var _faces: Array[Face] = []
+## The face the die lands on, and the roll it stands for.
+var _landing_face: Face
+var _landing_value: int = 1
 
 
 class Face:
@@ -87,7 +90,7 @@ func animate(progress: float, value: int) -> void:
 	queue_redraw()
 
 
-## Show the rolled number, at rest; `gold` marks a critical hit.
+## Turn to the rolled number, at rest; `gold` marks a critical hit.
 func show_face(value: int, gold: bool = false) -> void:
 	_turn_to(value, 0.0)
 	face_text = str(value)
@@ -97,6 +100,14 @@ func show_face(value: int, gold: bool = false) -> void:
 	bonus_text = ""
 	number_scale = 1.0
 	show()
+	queue_redraw()
+
+
+## Write another number (a total) on the landed face. The die itself does not move.
+func show_total(value: int) -> void:
+	face_text = str(value)
+	bonus_text = ""
+	number_scale = 1.0
 	queue_redraw()
 
 
@@ -117,7 +128,15 @@ func animate_bonus(progress: float, label: String, from_value: int, to_value: in
 
 ## The number printed on the face that is turned to the player.
 func front_number() -> int:
-	return _front_face().number
+	return _printed_number(_front_face())
+
+
+## The landing face carries the roll. That only differs from the die's own numbering when
+## the damage die is set to something other than a d8 or a d20 in the Inspector.
+func _printed_number(face: Face) -> int:
+	if face == _landing_face:
+		return _landing_value
+	return (face.number - 1) % sides + 1
 
 
 func _front_face() -> Face:
@@ -128,12 +147,13 @@ func _front_face() -> Face:
 	return front
 
 
-## Turn the die so the face with `value` looks at the player, `angle` radians short of it.
-## A value the die does not have (a changed damage die) uses the nearest one it has.
+## Turn the die so the face for `value` looks at the player, `angle` radians short of it.
 func _turn_to(value: int, angle: float) -> void:
-	var wanted := clampi(value, 1, _faces.size())
+	_landing_value = value
+	var wanted := posmod(value - 1, _faces.size()) + 1
 	for face in _faces:
 		if face.number == wanted:
+			_landing_face = face
 			var right := face.up.cross(face.normal)
 			# The transpose turns the face's own directions into the screen's.
 			var landed := Basis(right, face.up, face.normal).transposed()
@@ -248,7 +268,7 @@ func _draw_number(face: Face, at: Vector2, is_front: bool) -> void:
 	# Screen y points down, the die's y points up.
 	draw_set_transform_matrix(Transform2D(
 			Vector2(right.x, -right.y), Vector2(-up.x, up.y), at))
-	var text := str(face.number)
+	var text := str(_printed_number(face))
 	var font_size := 24 if sides == 20 else 34
 	var color := Color.WHITE
 	var outline := Color.BLACK
