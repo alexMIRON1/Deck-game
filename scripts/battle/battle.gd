@@ -6,6 +6,8 @@ extends Node2D
 
 @export var unit_speed: int = 4     # how many cells a unit can walk in one move
 @export var attack_damage: int = 3  # health taken by one hit
+## Match number to play. 0 = a new fight every time, any other number repeats that fight.
+@export var fixed_seed: int = 0
 
 @onready var board: Board = %Board
 @onready var turn_label: Label = %TurnLabel
@@ -13,6 +15,7 @@ extends Node2D
 @onready var victory_panel: PanelContainer = %VictoryPanel
 @onready var victory_label: Label = %VictoryLabel
 @onready var play_again_button: Button = %PlayAgainButton
+@onready var match_label: Label = %MatchLabel
 
 var units: Array[Unit] = []
 var selected_unit: Unit = null
@@ -31,7 +34,15 @@ func _ready() -> void:
 	MatchState.turn_changed.connect(_on_turn_changed)
 	victory_panel.hide()
 	_place_units()
-	MatchState.reset()
+	_start_match()
+
+
+func _start_match() -> void:
+	var match_seed: int = Rng.start_match(fixed_seed)
+	# The starting side must stay the first roll, so a match number always gives the same one.
+	var first_team: String = MatchState.TEAM_ORDER[Rng.roll_die(MatchState.TEAM_ORDER.size()) - 1]
+	match_label.text = tr("Match %d") % match_seed
+	MatchState.reset(first_team, match_seed)
 
 
 func _place_units() -> void:

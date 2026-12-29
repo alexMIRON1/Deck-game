@@ -13,7 +13,8 @@ Rules for all GDScript in this project. Claude loads this file automatically thr
 - Composition over inheritance: small scenes with a single responsibility
   (for example Unit, Health, Board), instanced where needed.
 - Autoloads only for true globals: `Rng` (`scripts/autoload/rng.gd`),
-  `InputSetup` (`scripts/autoload/input_setup.gd`), later `MatchState` and `EventBus`.
+  `InputSetup` (`scripts/autoload/input_setup.gd`), `MatchState`
+  (`scripts/autoload/match_state.gd`), later `EventBus`.
   `MatchState` may hold only match-level data: seed, whose turn it is, round number,
   first-turn rule switches. Per-unit state (health, position, energy, cooldowns) belongs on
   the unit's own node, never in an autoload, and autoloads never hold node references.
