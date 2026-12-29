@@ -26,6 +26,7 @@ func _ready() -> void:
 	_test_attack_rules()
 	_test_attack_distribution()
 	_test_battle_attacks_use_the_dice()
+	_test_killing_the_last_enemy_wins()
 
 	for failure in _failures:
 		print("FAIL: " + failure)
@@ -152,6 +153,9 @@ func _test_attack_rules() -> void:
 	_check(natural_1.outcome == AttackResult.Outcome.MISS, "a natural 1 must miss, even against armor 0")
 	_check(natural_1.damage == 0, "a natural 1 must do no damage")
 
+	var negative := AttackResult.resolve(10, 3, 10, 1, -5)
+	_check(negative.damage == 0, "a negative damage bonus must not heal")
+
 
 ## Bonus 3 against armor 10: the d20 misses on 1-6, hits on 7-19, is critical on 20.
 func _test_attack_distribution() -> void:
@@ -206,6 +210,10 @@ func _test_battle_attacks_use_the_dice() -> void:
 		battle.set("fixed_seed", number)
 		battle.set("blue_armor", TEST_BLUE_ARMOR)
 		battle.set("red_armor", TEST_RED_ARMOR)
+		# The predictions above use these, whatever is tuned in battle.tscn.
+		battle.set("attack_bonus", 3)
+		battle.set("damage_die", 4)
+		battle.set("damage_bonus", 2)
 		add_child(battle)
 		var units: Array = battle.get("units")
 		for unit: Unit in units:
@@ -251,3 +259,28 @@ func _test_battle_attacks_use_the_dice() -> void:
 		battle.free()
 	_check(outcomes_seen.size() == 3, "these matches must include a miss, a hit and a critical")
 	_check(targets_seen.size() == 2, "these matches must attack both sides")
+
+
+## Damage from the dice can be more than the health left; the last kill still ends the fight.
+func _test_killing_the_last_enemy_wins() -> void:
+	var battle_scene: PackedScene = load(BATTLE_SCENE_PATH)
+	var battle := battle_scene.instantiate()
+	battle.set("fixed_seed", 1)
+	add_child(battle)
+	var units: Array = battle.get("units")
+	var team: String = MatchState.current_team
+	var attacker: Unit = units.filter(func(u: Unit) -> bool: return u.team == team)[0]
+	var enemies: Array = units.filter(func(u: Unit) -> bool: return u.team != team)
+	var target: Unit = enemies[0]
+	enemies[1].take_damage(100)
+	attacker.cell = Vector2i(4, 5)
+	target.cell = Vector2i(4, 4)
+	target.health = 1
+	target.armor = 0
+	var board: Board = battle.get_node("%Board")
+	# Seed 1's first d20 is not a natural 1, so against armor 0 the attack must land.
+	board.cell_tapped.emit(attacker.cell)
+	board.cell_tapped.emit(target.cell)
+	_check(battle.get("game_over"), "killing the last enemy must end the fight")
+	_check(battle.get_node("%VictoryPanel").visible, "the Victory panel must show")
+	battle.free()

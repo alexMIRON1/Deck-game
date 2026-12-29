@@ -2,15 +2,16 @@ extends Node2D
 ## The battle referee. On your turn: click one of your units. Green cells show where it
 ## can move, red cells show enemies next to it that it can hit. Each unit gets one move
 ## and one attack per turn, in any order. Click "End turn" to hand over.
+## An attack rolls a d20 plus the attack bonus against the target's armor, then damage.
 ## The fight ends when one team has no units left.
 
 @export var unit_speed: int = 4     # how many cells a unit can walk in one move
 ## Added to the d20 when a unit attacks.
 @export var attack_bonus: int = 3
 ## Sides of the damage die: 4 means a d4.
-@export var damage_die: int = 4
+@export_range(2, 100) var damage_die: int = 4
 ## Added to the damage die on a hit.
-@export var damage_bonus: int = 2
+@export_range(0, 100) var damage_bonus: int = 2
 ## Armor of every blue unit: d20 + attack bonus must reach it to hit them.
 @export var blue_armor: int = 10
 ## Armor of every red unit: d20 + attack bonus must reach it to hit them.

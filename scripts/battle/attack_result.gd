@@ -34,6 +34,8 @@ static func resolve(
 	elif new_natural_roll != NATURAL_MISS and result.total() >= target_armor:
 		result.outcome = Outcome.HIT
 		result.damage = damage_roll + damage_bonus
+	# A negative setting must never heal the target.
+	result.damage = maxi(result.damage, 0)
 	return result
 
 
