@@ -387,8 +387,11 @@ func _test_roll_blocks_taps_until_it_ends() -> void:
 	_check(button.disabled, "End turn must be disabled during the roll")
 	_check(duel.board.attack_cells.is_empty(), "red cells must go when the roll starts")
 	var first_face := d20.face_text
-	while duel.battle.get("is_rolling") and d20.face_text == first_face:
+	var turned := false
+	while duel.battle.get("is_rolling") and (d20.face_text == first_face or not turned):
 		await get_tree().process_frame
+		turned = turned or d20.spin != 0.0
+	_check(turned, "the d20 must tumble")
 	_check(duel.battle.get("is_rolling") and d20.face_text != first_face,
 			"the die faces must change while it rolls")
 
@@ -412,13 +415,15 @@ func _test_roll_blocks_taps_until_it_ends() -> void:
 		await get_tree().process_frame
 	_check(duel.battle.get("is_rolling") and d8.visible, "the d8 must be thrown after the d20")
 	_check(d20.spin == 0.0 and d20.hop == 0.0, "the d20 must have landed before the d8")
+	var shown_before_d8 := d20.face_text # must already be the real roll
 
 	await _wait_for_roll(duel.battle)
 	var damage := FULL_HEALTH - duel.target.health
 	_check(damage > 0, "the hit must take health after the roll")
 	_check(d8.face_text == str(damage - 2),
 			"the d8 must show %d, got %s" % [damage - 2, d8.face_text])
-	_check(label.text.begins_with("Rolled %s + 3" % d20.face_text), "the d20 must show the roll")
+	_check(label.text.begins_with("Rolled %s + 3" % shown_before_d8),
+			"the d20 must show the real roll before the d8 is thrown")
 	_check(label.text.split("\n").size() == 3, "the three lines must show after the roll")
 	_check(not button.disabled, "End turn must work again after the roll")
 	_check(duel.battle.get("selected_unit") == duel.attacker,
@@ -433,6 +438,9 @@ func _test_roll_blocks_taps_until_it_ends() -> void:
 		_check(floating.mouse_filter == Control.MOUSE_FILTER_IGNORE, "it must not catch taps")
 		await _seconds(FloatingText.SHOW_TIME + 0.2)
 		_check(not is_instance_valid(floating), "the floating number must remove itself")
+	_check(d20.visible and d8.visible, "both dice stay until the turn ends")
+	button.pressed.emit()
+	_check(not d20.visible and not d8.visible, "End turn must put both dice away")
 	duel.battle.free()
 
 

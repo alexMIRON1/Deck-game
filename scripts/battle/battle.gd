@@ -5,8 +5,6 @@ extends Node2D
 ## An attack rolls a d20 plus the attack bonus against the target's armor, then damage.
 ## The fight ends when one team has no units left.
 
-## Faces the die shows while it "rolls". A fixed list on purpose: asking Rng for them would
-## use up real rolls, and the same match number would no longer repeat the same fight.
 ## Pause between the d20 landing and the damage die, as a share of one roll.
 const DIE_PAUSE_SHARE: float = 0.5
 
@@ -218,7 +216,8 @@ func _show_floating_text(result: AttackResult, cell: Vector2i) -> void:
 	board.add_child(floating)
 
 
-## The two dice and three short lines under them. They stay until the next attack.
+## The landed dice and three short lines under them. The words stay until the next attack,
+## the dice only until the turn ends.
 func _show_attack(result: AttackResult) -> void:
 	_show_attack_die(result)
 	if result.outcome != AttackResult.Outcome.MISS:
