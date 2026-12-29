@@ -20,6 +20,8 @@ const TEAM_COLORS := {
 
 var team: String = "blue"
 var health: int = max_health
+## An attack hits this unit when d20 + attack bonus is equal to or above it.
+var armor: int = 0
 var cell: Vector2i = Vector2i.ZERO:
 	set(value):
 		cell = value
@@ -40,8 +42,9 @@ var selected: bool = false:
 
 
 ## Call right after creating the unit, before adding it to the board.
-func setup(new_team: String, start_cell: Vector2i) -> void:
+func setup(new_team: String, start_cell: Vector2i, new_armor: int) -> void:
 	team = new_team
+	armor = new_armor
 	cell = start_cell
 	health = max_health
 	queue_redraw()

@@ -7,6 +7,9 @@ const ROLLS: int = 1000
 const MATCHES: int = 200
 const ATTACK_ROLLS: int = 100000
 const DISTRIBUTION_SEED: int = 4242
+const ATTACKS_PER_MATCH: int = 12
+const TEST_BLUE_ARMOR: int = 8
+const TEST_RED_ARMOR: int = 14
 const BATTLE_SCENE_PATH: String = "res://scenes/battle/battle.tscn"
 
 var _failures: Array[String] = []
@@ -22,6 +25,7 @@ func _ready() -> void:
 	_test_battle_uses_match_number()
 	_test_attack_rules()
 	_test_attack_distribution()
+	_test_battle_attacks_use_the_dice()
 
 	for failure in _failures:
 		print("FAIL: " + failure)
@@ -177,3 +181,73 @@ func _check_share(count: int, expected: float, tolerance: float, what: String) -
 	var share := float(count) / ATTACK_ROLLS
 	_check(absf(share - expected) <= tolerance,
 			"%s: %.3f of the attacks, expected about %.2f" % [what, share, expected])
+
+
+## Taps real attacks in the battle scene and compares them with a prediction made from
+## Rng and AttackResult alone. Misses are included, so a die that is skipped on a miss
+## would shift the later rolls and fail here.
+func _test_battle_attacks_use_the_dice() -> void:
+	var battle_scene: PackedScene = load(BATTLE_SCENE_PATH)
+	var outcomes_seen := {}
+	var targets_seen := {}
+	for number in range(1, 9):
+		var armor_of := {"blue": TEST_BLUE_ARMOR, "red": TEST_RED_ARMOR}
+		# Predict first: the battle restarts the same sequence when it loads.
+		Rng.start_match(number)
+		var first_team: String = MatchState.TEAM_ORDER[Rng.roll_die(MatchState.TEAM_ORDER.size()) - 1]
+		var target_armor: int = armor_of["red" if first_team == "blue" else "blue"]
+		var expected: Array[AttackResult] = []
+		for i in ATTACKS_PER_MATCH:
+			var natural_roll: int = Rng.roll_die(20)
+			var damage_roll: int = Rng.roll_die(4)
+			expected.append(AttackResult.resolve(natural_roll, 3, target_armor, damage_roll, 2))
+
+		var battle := battle_scene.instantiate()
+		battle.set("fixed_seed", number)
+		battle.set("blue_armor", TEST_BLUE_ARMOR)
+		battle.set("red_armor", TEST_RED_ARMOR)
+		add_child(battle)
+		var units: Array = battle.get("units")
+		for unit: Unit in units:
+			_check(unit.armor == armor_of[unit.team], "a %s unit must get its side's armor" % unit.team)
+		var label: Label = battle.get_node("%AttackLabel")
+		_check(label.text.is_empty(), "no attack text before the first attack")
+
+		var attacker: Unit = units.filter(func(u: Unit) -> bool: return u.team == first_team)[0]
+		var target: Unit = units.filter(func(u: Unit) -> bool: return u.team != first_team)[0]
+		attacker.cell = Vector2i(4, 5)
+		target.cell = Vector2i(4, 4)
+		targets_seen[target.team] = true
+		var board: Board = battle.get_node("%Board")
+
+		for i in ATTACKS_PER_MATCH:
+			var wanted := expected[i]
+			var where := "match %d, attack %d" % [number, i + 1]
+			# Give the attack back and keep the target alive, then tap like a player.
+			if battle.get("selected_unit") != null:
+				board.cell_tapped.emit(attacker.cell)
+			attacker.has_acted = false
+			target.health = 100
+			board.cell_tapped.emit(attacker.cell)
+			board.cell_tapped.emit(target.cell)
+
+			_check(100 - target.health == wanted.damage,
+					"%s: %d damage, expected %d" % [where, 100 - target.health, wanted.damage])
+			_check(attacker.has_acted, "%s: the attack must be used up, even on a miss" % where)
+			var lines := label.text.split("\n")
+			_check(lines.size() == 3, "%s: the label must have three lines" % where)
+			if lines.size() == 3:
+				_check(lines[0] == "Rolled %d + 3 = %d" % [wanted.natural_roll, wanted.total()],
+						"%s: wrong roll line '%s'" % [where, lines[0]])
+				_check(lines[1] == "Needed %d" % target_armor,
+						"%s: wrong armor line '%s'" % [where, lines[1]])
+				var third: String = [
+					"Miss",
+					"Hit for %d" % wanted.damage,
+					"Critical hit! %d damage" % wanted.damage,
+				][wanted.outcome]
+				_check(lines[2] == third, "%s: '%s', expected '%s'" % [where, lines[2], third])
+			outcomes_seen[wanted.outcome] = true
+		battle.free()
+	_check(outcomes_seen.size() == 3, "these matches must include a miss, a hit and a critical")
+	_check(targets_seen.size() == 2, "these matches must attack both sides")

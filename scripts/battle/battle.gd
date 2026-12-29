@@ -5,7 +5,16 @@ extends Node2D
 ## The fight ends when one team has no units left.
 
 @export var unit_speed: int = 4     # how many cells a unit can walk in one move
-@export var attack_damage: int = 3  # health taken by one hit
+## Added to the d20 when a unit attacks.
+@export var attack_bonus: int = 3
+## Sides of the damage die: 4 means a d4.
+@export var damage_die: int = 4
+## Added to the damage die on a hit.
+@export var damage_bonus: int = 2
+## Armor of every blue unit: d20 + attack bonus must reach it to hit them.
+@export var blue_armor: int = 10
+## Armor of every red unit: d20 + attack bonus must reach it to hit them.
+@export var red_armor: int = 10
 ## Match number to play. 0 = a new fight every time, any other number repeats that fight.
 @export var fixed_seed: int = 0
 
@@ -16,6 +25,7 @@ extends Node2D
 @onready var victory_label: Label = %VictoryLabel
 @onready var play_again_button: Button = %PlayAgainButton
 @onready var match_label: Label = %MatchLabel
+@onready var attack_label: Label = %AttackLabel
 
 var units: Array[Unit] = []
 var selected_unit: Unit = null
@@ -55,7 +65,8 @@ func _place_units() -> void:
 	]
 	for start in starts:
 		var unit := Unit.new()
-		unit.setup(start[0], start[1])
+		var armor: int = blue_armor if start[0] == "blue" else red_armor
+		unit.setup(start[0], start[1], armor)
 		unit.died.connect(_on_unit_died)
 		board.add_child(unit)
 		units.append(unit)
@@ -100,9 +111,32 @@ func _can_pick(unit: Unit) -> bool:
 
 
 func _attack(attacker: Unit, target: Unit) -> void:
-	attacker.has_acted = true
-	target.take_damage(attack_damage)
+	attacker.has_acted = true # a miss uses up the attack too
+	# Always roll both dice, d20 first, even on a miss. Then a change of armor never
+	# shifts the later rolls of the same match number.
+	var natural_roll: int = Rng.roll_die(AttackResult.ATTACK_DIE)
+	var damage_roll: int = Rng.roll_die(damage_die)
+	var result := AttackResult.resolve(
+			natural_roll, attack_bonus, target.armor, damage_roll, damage_bonus)
+	_show_attack(result)
+	target.take_damage(result.damage)
 	_after_action()
+
+
+## Three short lines under the turn text. They stay until the next attack.
+func _show_attack(result: AttackResult) -> void:
+	# Literal tr() calls, so the translation tool can find these strings.
+	var outcome_line: String = tr("Miss")
+	match result.outcome:
+		AttackResult.Outcome.HIT:
+			outcome_line = tr("Hit for %d") % result.damage
+		AttackResult.Outcome.CRITICAL:
+			outcome_line = tr("Critical hit! %d damage") % result.damage
+	attack_label.text = "\n".join([
+		tr("Rolled %d + %d = %d") % [result.natural_roll, result.attack_bonus, result.total()],
+		tr("Needed %d") % result.armor,
+		outcome_line,
+	])
 
 
 ## Keep the unit selected while it still has something left to do.
