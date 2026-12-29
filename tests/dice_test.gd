@@ -276,19 +276,8 @@ func _test_battle_attacks_use_the_dice() -> void:
 			_check(100 - target.health == wanted.damage,
 					"%s: %d damage, expected %d" % [where, 100 - target.health, wanted.damage])
 			_check(attacker.has_acted, "%s: the attack must be used up, even on a miss" % where)
-			var lines := label.text.split("\n")
-			_check(lines.size() == 3, "%s: the label must have three lines" % where)
-			if lines.size() == 3:
-				_check(lines[0] == "Rolled %d + 3 = %d" % [wanted.natural_roll, wanted.total()],
-						"%s: wrong roll line '%s'" % [where, lines[0]])
-				_check(lines[1] == "Needed %d" % target_armor,
-						"%s: wrong armor line '%s'" % [where, lines[1]])
-				var third: String = [
-					"Miss",
-					"Hit for %d + 2 = %d" % [wanted.damage_roll, wanted.damage],
-					"Critical! (%d + 2) x 2 = %d" % [wanted.damage_roll, wanted.damage],
-				][wanted.outcome]
-				_check(lines[2] == third, "%s: '%s', expected '%s'" % [where, lines[2], third])
+			_check(label.text == "Needed %d" % target_armor,
+					"%s: wrong text '%s'" % [where, label.text])
 			var d20: DieView = battle.get_node("%AttackDie")
 			var d8: DieView = battle.get_node("%DamageDie")
 			var missed := wanted.outcome == AttackResult.Outcome.MISS
@@ -372,6 +361,10 @@ func _floating_texts(board: Board) -> Array[Node]:
 
 
 func _test_roll_blocks_taps_until_it_ends() -> void:
+	# What the d20 of match 1 gives: it comes right after the starting side.
+	Rng.start_match(1)
+	Rng.roll_die(MatchState.TEAM_ORDER.size())
+	var natural_roll: int = Rng.roll_die(AttackResult.ATTACK_DIE)
 	var duel := _start_duel(SHORT_FLICKER)
 	duel.target.armor = 0 # seed 1's first d20 is not a natural 1, so this is a hit
 	var label: Label = duel.battle.get_node("%AttackLabel")
@@ -422,9 +415,9 @@ func _test_roll_blocks_taps_until_it_ends() -> void:
 	_check(damage > 0, "the hit must take health after the roll")
 	_check(d8.face_text == str(damage - 2),
 			"the d8 must show %d, got %s" % [damage - 2, d8.face_text])
-	_check(label.text.begins_with("Rolled %s + 3" % shown_before_d8),
+	_check(shown_before_d8 == str(natural_roll),
 			"the d20 must show the real roll before the d8 is thrown")
-	_check(label.text.split("\n").size() == 3, "the three lines must show after the roll")
+	_check(label.text == "Needed 0", "only the needed number must show, got '%s'" % label.text)
 	_check(not button.disabled, "End turn must work again after the roll")
 	_check(duel.battle.get("selected_unit") == duel.attacker,
 			"a unit that can still move must stay selected")
@@ -441,6 +434,7 @@ func _test_roll_blocks_taps_until_it_ends() -> void:
 	_check(d20.visible and d8.visible, "both dice stay until the turn ends")
 	button.pressed.emit()
 	_check(not d20.visible and not d8.visible, "End turn must put both dice away")
+	_check(label.text.is_empty(), "End turn must put the text away with the dice")
 	duel.battle.free()
 
 
@@ -456,7 +450,9 @@ func _play_attacks(flicker: float, number: int) -> Array:
 		duel.target.health = 100
 		duel.attack()
 		await _wait_for_roll(duel.battle)
-		record.append([duel.target.health, label.text])
+		var d20: DieView = duel.battle.get_node("%AttackDie")
+		var d8: DieView = duel.battle.get_node("%DamageDie")
+		record.append([duel.target.health, label.text, d20.face_text, d8.visible, d8.face_text if d8.visible else ""])
 	record.append(Rng.roll_die(1000000))
 	duel.battle.free()
 	return record

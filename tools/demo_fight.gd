@@ -53,7 +53,7 @@ func play() -> void:
 	await wait_for_roll()
 	check(d20.face_text == "17" and d8.face_text == "3", "the dice show the hit")
 	check(target.health == 5, "3 + 2 took 5 health")
-	check(ui("AttackLabel").text.ends_with("Hit for 3 + 2 = 5"), "the words match the d8")
+	check(ui("AttackLabel").text == "Needed 10", "only the needed number is written")
 
 	await tap_button("EndTurnButton")
 	await caption("A natural 20: gold dice, double damage")

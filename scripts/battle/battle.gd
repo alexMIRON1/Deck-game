@@ -63,7 +63,7 @@ func _ready() -> void:
 	victory_panel.hide()
 	attack_die_view.sides = AttackResult.ATTACK_DIE
 	damage_die_view.sides = damage_die
-	_hide_dice()
+	_hide_roll()
 	_place_units()
 	_start_match()
 
@@ -95,7 +95,7 @@ func _place_units() -> void:
 
 func _on_turn_changed(team: String, _round_number: int) -> void:
 	_clear_selection()
-	_hide_dice() # nothing is being rolled any more
+	_hide_roll() # nothing is being rolled any more
 	# Reset everyone: the team that starts gets its move and attack back, and the
 	# other team stops looking grey while it waits.
 	for unit in units:
@@ -143,8 +143,7 @@ func _attack(attacker: Unit, target: Unit) -> void:
 	# The result is decided now; the animation only delays showing it. The target travels as
 	# an id, which stays safe to look up even if the unit is freed in the meantime.
 	var target_id: int = target.get_instance_id()
-	_hide_dice() # the last attack's dice leave before new ones are thrown
-	attack_label.text = ""
+	_hide_roll() # the last attack's dice leave before new ones are thrown
 	if flicker_duration <= 0.0:
 		_finish_attack(target_id, result)
 		return
@@ -171,7 +170,9 @@ func _show_attack_die(result: AttackResult) -> void:
 	attack_die_view.show_face(result.natural_roll, is_critical)
 
 
-func _hide_dice() -> void:
+## Put away the dice and their text.
+func _hide_roll() -> void:
+	attack_label.text = ""
 	attack_die_view.hide()
 	damage_die_view.hide()
 
@@ -216,28 +217,14 @@ func _show_floating_text(result: AttackResult, cell: Vector2i) -> void:
 	board.add_child(floating)
 
 
-## The landed dice and three short lines under them. The words stay until the next attack,
-## the dice only until the turn ends.
+## The landed dice and the number the d20 had to reach. The damage is not written here:
+## it floats over the unit that was hit.
 func _show_attack(result: AttackResult) -> void:
 	_show_attack_die(result)
 	if result.outcome != AttackResult.Outcome.MISS:
 		damage_die_view.show_face(
 				result.damage_roll, result.outcome == AttackResult.Outcome.CRITICAL)
-	# Literal tr() calls, so the translation tool can find these strings.
-	var outcome_line: String = tr("Miss")
-	match result.outcome:
-		AttackResult.Outcome.HIT:
-			outcome_line = tr("Hit for %d + %d = %d") % [
-					result.damage_roll, result.damage_bonus, result.damage]
-		AttackResult.Outcome.CRITICAL:
-			outcome_line = tr("Critical! (%d + %d) x %d = %d") % [
-					result.damage_roll, result.damage_bonus,
-					AttackResult.CRITICAL_MULTIPLIER, result.damage]
-	attack_label.text = "\n".join([
-		tr("Rolled %d + %d = %d") % [result.natural_roll, result.attack_bonus, result.total()],
-		tr("Needed %d") % result.armor,
-		outcome_line,
-	])
+	attack_label.text = tr("Needed %d") % result.armor
 
 
 ## Keep the unit selected while it still has something left to do.
