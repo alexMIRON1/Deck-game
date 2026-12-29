@@ -22,7 +22,8 @@ and write in "AI testing" what was checked instead.
 1. Get Godot as `CLAUDE.md` describes ("Feedback loop") and set `GODOT`.
 2. Write a demo for this PR **outside the repository**, for example `/tmp/demo.gd`. Start from
    `tools/demo_fight.gd`; the helpers (`tap_cell`, `tap_button`, `caption`, `check`, `ui`,
-   `autoload`) are in `tools/demo_player.gd`.
+   `autoload`,
+   `wait_for_roll` after an attack) are in `tools/demo_player.gd`.
    - Show the new behaviour, not a general tour. Around 10 to 40 seconds.
    - Before each part, `caption()` what the viewer will see.
    - After each part, `check()` the result, so the video is also a real test.

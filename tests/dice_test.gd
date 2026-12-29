@@ -370,6 +370,7 @@ func _test_roll_blocks_taps_until_it_ends() -> void:
 	_check(duel.battle.get("is_rolling"), "a tapped attack must start the roll")
 	_check(label.text.begins_with("Rolling"), "the die must flicker, got '%s'" % label.text)
 	_check(button.disabled, "End turn must be disabled during the roll")
+	_check(duel.board.attack_cells.is_empty(), "red cells must go when the roll starts")
 	var first_face := label.text
 	while duel.battle.get("is_rolling") and label.text == first_face:
 		await get_tree().process_frame
@@ -378,8 +379,9 @@ func _test_roll_blocks_taps_until_it_ends() -> void:
 
 	# Give everything back, so that only the roll itself can stop these taps.
 	duel.attacker.has_acted = false
-	duel.board.cell_tapped.emit(duel.target.cell)
+	# The free cell first: the attacker is still selected, so only the roll blocks the move.
 	duel.board.cell_tapped.emit(FREE_CELL)
+	duel.board.cell_tapped.emit(duel.target.cell)
 	duel.board.cell_tapped.emit(duel.attacker.cell)
 	button.pressed.emit()
 	_check(not duel.attacker.has_acted, "a second tap must not attack again")
