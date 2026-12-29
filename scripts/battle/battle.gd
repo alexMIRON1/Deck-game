@@ -225,8 +225,9 @@ func _show_attack(result: AttackResult) -> void:
 			outcome_line = tr("Hit for %d + %d = %d") % [
 					result.damage_roll, result.damage_bonus, result.damage]
 		AttackResult.Outcome.CRITICAL:
-			outcome_line = tr("Critical! (%d + %d) x 2 = %d") % [
-					result.damage_roll, result.damage_bonus, result.damage]
+			outcome_line = tr("Critical! (%d + %d) x %d = %d") % [
+					result.damage_roll, result.damage_bonus,
+					AttackResult.CRITICAL_MULTIPLIER, result.damage]
 	attack_label.text = "\n".join([
 		tr("Rolled %d + %d = %d") % [result.natural_roll, result.attack_bonus, result.total()],
 		tr("Needed %d") % result.armor,

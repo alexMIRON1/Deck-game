@@ -200,7 +200,8 @@ func _test_attack_distribution() -> void:
 	var damages := {}
 	for i in ATTACK_ROLLS:
 		var natural_roll: int = Rng.roll_die(AttackResult.ATTACK_DIE)
-		var result := AttackResult.resolve(natural_roll, 3, 10, Rng.roll_die(8), 2)
+		var damage_roll: int = Rng.roll_die(8)
+		var result := AttackResult.resolve(natural_roll, 3, 10, damage_roll, 2)
 		counts[result.outcome] += 1
 		damages[result.damage] = true
 
@@ -288,6 +289,15 @@ func _test_battle_attacks_use_the_dice() -> void:
 					"Critical! (%d + 2) x 2 = %d" % [wanted.damage_roll, wanted.damage],
 				][wanted.outcome]
 				_check(lines[2] == third, "%s: '%s', expected '%s'" % [where, lines[2], third])
+			var d20: DieView = battle.get_node("%AttackDie")
+			var d8: DieView = battle.get_node("%DamageDie")
+			var missed := wanted.outcome == AttackResult.Outcome.MISS
+			var critical := wanted.outcome == AttackResult.Outcome.CRITICAL
+			_check(d20.face_text == str(wanted.natural_roll), "%s: the d20 shows %s" % [where, d20.face_text])
+			_check(d8.face_text == ("-" if missed else str(wanted.damage_roll)),
+					"%s: the d8 shows %s" % [where, d8.face_text])
+			_check(d20.highlighted == critical and d8.highlighted == critical,
+					"%s: the dice are gold only on a critical" % where)
 			outcomes_seen[wanted.outcome] = true
 		battle.free()
 	_check(outcomes_seen.size() == 3, "these matches must include a miss, a hit and a critical")

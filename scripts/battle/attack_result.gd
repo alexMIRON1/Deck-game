@@ -23,21 +23,21 @@ static func resolve(
 		new_natural_roll: int,
 		new_attack_bonus: int,
 		target_armor: int,
-		damage_roll: int,
-		damage_bonus: int) -> AttackResult:
+		new_damage_roll: int,
+		new_damage_bonus: int) -> AttackResult:
 	var result := AttackResult.new()
 	result.natural_roll = new_natural_roll
 	result.attack_bonus = new_attack_bonus
 	result.armor = target_armor
-	result.damage_roll = damage_roll
-	result.damage_bonus = damage_bonus
+	result.damage_roll = new_damage_roll
+	result.damage_bonus = new_damage_bonus
 
 	if new_natural_roll == NATURAL_CRITICAL:
 		result.outcome = Outcome.CRITICAL
-		result.damage = (damage_roll + damage_bonus) * CRITICAL_MULTIPLIER
+		result.damage = (new_damage_roll + new_damage_bonus) * CRITICAL_MULTIPLIER
 	elif new_natural_roll != NATURAL_MISS and result.total() >= target_armor:
 		result.outcome = Outcome.HIT
-		result.damage = damage_roll + damage_bonus
+		result.damage = new_damage_roll + new_damage_bonus
 	# A negative setting must never heal the target.
 	result.damage = maxi(result.damage, 0)
 	return result
