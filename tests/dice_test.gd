@@ -1,10 +1,12 @@
 extends Node
-## Automatic check of the dice and the round counter. Run it as a scene, so the autoloads
+## Automatic check of the dice, the attack rules and the round counter. Run it as a scene, so the autoloads
 ## exist: godot --headless --path . res://tests/dice_test.tscn
 ## Exit code 0 = pass, 1 = fail.
 
 const ROLLS: int = 1000
 const MATCHES: int = 200
+const ATTACK_ROLLS: int = 100000
+const DISTRIBUTION_SEED: int = 4242
 const BATTLE_SCENE_PATH: String = "res://scenes/battle/battle.tscn"
 
 var _failures: Array[String] = []
@@ -18,6 +20,8 @@ func _ready() -> void:
 	_test_both_sides_can_start()
 	_test_round_counter()
 	_test_battle_uses_match_number()
+	_test_attack_rules()
+	_test_attack_distribution()
 
 	for failure in _failures:
 		print("FAIL: " + failure)
@@ -120,3 +124,56 @@ func _test_battle_uses_match_number() -> void:
 		_check(label.text.contains(str(number)), "match %d: the label must show it" % number)
 		battle.free()
 	_check(sides_seen.size() == MatchState.TEAM_ORDER.size(), "these matches must cover both sides")
+
+
+## Every case is resolve(d20, attack bonus, armor, damage die, damage bonus).
+func _test_attack_rules() -> void:
+	var exact := AttackResult.resolve(7, 3, 10, 4, 2)
+	_check(exact.outcome == AttackResult.Outcome.HIT, "a total equal to armor must hit")
+	_check(exact.damage == 6, "a hit with 4 on the die must do 6, got %d" % exact.damage)
+	_check(exact.natural_roll == 7 and exact.total() == 10 and exact.armor == 10,
+			"the result must keep the roll, the bonus and the armor")
+	_check(AttackResult.resolve(7, 3, 10, 1, 2).damage == 3, "a hit with 1 on the die must do 3")
+
+	var short := AttackResult.resolve(6, 3, 10, 4, 2)
+	_check(short.outcome == AttackResult.Outcome.MISS, "a total one below armor must miss")
+	_check(short.damage == 0, "a miss must do no damage")
+
+	var natural_20 := AttackResult.resolve(20, 3, 100, 4, 2)
+	_check(natural_20.outcome == AttackResult.Outcome.CRITICAL,
+			"a natural 20 must be a critical, even against huge armor")
+	_check(natural_20.damage == 12, "a critical must double die + bonus: 12, got %d" % natural_20.damage)
+
+	var natural_1 := AttackResult.resolve(1, 3, 0, 4, 2)
+	_check(natural_1.outcome == AttackResult.Outcome.MISS, "a natural 1 must miss, even against armor 0")
+	_check(natural_1.damage == 0, "a natural 1 must do no damage")
+
+
+## Bonus 3 against armor 10: the d20 misses on 1-6, hits on 7-19, is critical on 20.
+func _test_attack_distribution() -> void:
+	Rng.start_match(DISTRIBUTION_SEED)
+	var counts := {
+		AttackResult.Outcome.MISS: 0,
+		AttackResult.Outcome.HIT: 0,
+		AttackResult.Outcome.CRITICAL: 0,
+	}
+	var damages := {}
+	for i in ATTACK_ROLLS:
+		var natural_roll: int = Rng.roll_die(AttackResult.ATTACK_DIE)
+		var result := AttackResult.resolve(natural_roll, 3, 10, Rng.roll_die(4), 2)
+		counts[result.outcome] += 1
+		damages[result.damage] = true
+
+	_check_share(counts[AttackResult.Outcome.MISS], 0.30, 0.01, "misses")
+	_check_share(counts[AttackResult.Outcome.HIT], 0.65, 0.01, "normal hits")
+	_check_share(counts[AttackResult.Outcome.CRITICAL], 0.05, 0.005, "criticals")
+	var seen: Array = damages.keys()
+	seen.sort()
+	# 0 = miss, 3-6 = hit, 6, 8, 10, 12 = critical.
+	_check(seen == [0, 3, 4, 5, 6, 8, 10, 12], "unexpected damage numbers: %s" % str(seen))
+
+
+func _check_share(count: int, expected: float, tolerance: float, what: String) -> void:
+	var share := float(count) / ATTACK_ROLLS
+	_check(absf(share - expected) <= tolerance,
+			"%s: %.3f of the attacks, expected about %.2f" % [what, share, expected])
