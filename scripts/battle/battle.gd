@@ -7,8 +7,8 @@ extends Node2D
 
 ## Faces the die shows while it "rolls". A fixed list on purpose: asking Rng for them would
 ## use up real rolls, and the same match number would no longer repeat the same fight.
-const FLICKER_FACES: Array[int] = [7, 18, 3, 12, 20, 5, 15, 1, 9, 16]
-const FLICKER_FACE_TIME: float = 0.05 # seconds each face stays on screen
+## Pause between the d20 landing and the damage die, as a share of one roll.
+const DIE_PAUSE_SHARE: float = 0.5
 
 const COLOR_FLOAT_HIT := Color.WHITE
 const COLOR_FLOAT_MISS := Color(0.75, 0.77, 0.82)
@@ -27,8 +27,8 @@ const FLOAT_CRITICAL_FONT_SIZE: int = 40
 @export var blue_armor: int = 10
 ## Armor of every red unit: d20 + attack bonus must reach it to hit them.
 @export var red_armor: int = 10
-## Seconds the die flickers before an attack shows its result. 0 = no flicker, instant.
-@export_range(0.0, 3.0, 0.05) var flicker_duration: float = 0.5
+## Seconds each die tumbles before it lands. 0 = no animation.
+@export_range(0.0, 3.0, 0.05) var flicker_duration: float = 0.6
 ## Seconds between the last kill and the Victory panel, to see the winning roll. 0 = at once.
 @export_range(0.0, 5.0, 0.1) var victory_delay: float = 1.0
 ## Match number to play. 0 = a new fight every time, any other number repeats that fight.
@@ -53,7 +53,7 @@ var reachable_cells: Dictionary = {}
 ## Enemy units the selected unit can hit right now.
 var attackable_units: Array[Unit] = []
 var game_over: bool = false
-## True while the die flickers: the board and End turn ignore taps.
+## True while the dice tumble: the board and End turn ignore taps.
 var is_rolling: bool = false
 
 
@@ -65,8 +65,7 @@ func _ready() -> void:
 	victory_panel.hide()
 	attack_die_view.sides = AttackResult.ATTACK_DIE
 	damage_die_view.sides = damage_die
-	attack_die_view.show_idle()
-	damage_die_view.show_idle()
+	_hide_dice()
 	_place_units()
 	_start_match()
 
@@ -98,6 +97,7 @@ func _place_units() -> void:
 
 func _on_turn_changed(team: String, _round_number: int) -> void:
 	_clear_selection()
+	_hide_dice() # nothing is being rolled any more
 	# Reset everyone: the team that starts gets its move and attack back, and the
 	# other team stops looking grey while it waits.
 	for unit in units:
@@ -142,9 +142,11 @@ func _attack(attacker: Unit, target: Unit) -> void:
 	var damage_roll: int = Rng.roll_die(damage_die)
 	var result := AttackResult.resolve(
 			natural_roll, attack_bonus, target.armor, damage_roll, damage_bonus)
-	# The result is decided now; the flicker only delays showing it. The target travels as
+	# The result is decided now; the animation only delays showing it. The target travels as
 	# an id, which stays safe to look up even if the unit is freed in the meantime.
 	var target_id: int = target.get_instance_id()
+	_hide_dice() # the last attack's dice leave before new ones are thrown
+	attack_label.text = ""
 	if flicker_duration <= 0.0:
 		_finish_attack(target_id, result)
 		return
@@ -154,23 +156,29 @@ func _attack(attacker: Unit, target: Unit) -> void:
 	# The attack is used up, so the red cells go at once.
 	attackable_units = []
 	board.set_attack_cells({})
-	_show_flicker_face(0.0)
+	attack_die_view.animate(0.0)
 	# A tween made by this node stops with it, so reloading mid-roll is safe.
 	var tween := create_tween()
-	tween.tween_method(
-			_show_flicker_face, 0.0, flicker_duration / FLICKER_FACE_TIME, flicker_duration)
+	tween.tween_method(attack_die_view.animate, 0.0, 1.0, flicker_duration)
+	tween.tween_callback(_show_attack_die.bind(result))
+	# The damage die is only thrown when the attack lands.
+	if result.outcome != AttackResult.Outcome.MISS:
+		tween.tween_interval(flicker_duration * DIE_PAUSE_SHARE)
+		tween.tween_method(damage_die_view.animate, 0.0, 1.0, flicker_duration)
 	tween.tween_callback(_finish_attack.bind(target_id, result))
 
 
-func _show_flicker_face(step: float) -> void:
-	var face: int = FLICKER_FACES[int(step) % FLICKER_FACES.size()]
-	attack_die_view.show_face(face)
-	damage_die_view.show_face(face % damage_die + 1)
-	# The words wait until the dice stop.
-	attack_label.text = ""
+func _show_attack_die(result: AttackResult) -> void:
+	var is_critical := result.outcome == AttackResult.Outcome.CRITICAL
+	attack_die_view.show_face(result.natural_roll, is_critical)
 
 
-## The die has stopped: show the roll and apply the damage.
+func _hide_dice() -> void:
+	attack_die_view.hide()
+	damage_die_view.hide()
+
+
+## The dice have landed: show the roll and apply the damage.
 func _finish_attack(target_id: int, result: AttackResult) -> void:
 	is_rolling = false
 	end_turn_button.disabled = game_over
@@ -212,12 +220,10 @@ func _show_floating_text(result: AttackResult, cell: Vector2i) -> void:
 
 ## The two dice and three short lines under them. They stay until the next attack.
 func _show_attack(result: AttackResult) -> void:
-	var is_critical := result.outcome == AttackResult.Outcome.CRITICAL
-	attack_die_view.show_face(result.natural_roll, is_critical)
-	if result.outcome == AttackResult.Outcome.MISS:
-		damage_die_view.show_unused()
-	else:
-		damage_die_view.show_face(result.damage_roll, is_critical)
+	_show_attack_die(result)
+	if result.outcome != AttackResult.Outcome.MISS:
+		damage_die_view.show_face(
+				result.damage_roll, result.outcome == AttackResult.Outcome.CRITICAL)
 	# Literal tr() calls, so the translation tool can find these strings.
 	var outcome_line: String = tr("Miss")
 	match result.outcome:

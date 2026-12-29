@@ -294,9 +294,10 @@ func _test_battle_attacks_use_the_dice() -> void:
 			var missed := wanted.outcome == AttackResult.Outcome.MISS
 			var critical := wanted.outcome == AttackResult.Outcome.CRITICAL
 			_check(d20.face_text == str(wanted.natural_roll), "%s: the d20 shows %s" % [where, d20.face_text])
-			_check(d8.face_text == ("-" if missed else str(wanted.damage_roll)),
+			_check(d20.visible and d8.visible != missed, "%s: the d8 shows only on a hit" % where)
+			_check(missed or d8.face_text == str(wanted.damage_roll),
 					"%s: the d8 shows %s" % [where, d8.face_text])
-			_check(d20.highlighted == critical and d8.highlighted == critical,
+			_check(d20.highlighted == critical and (d8.visible and d8.highlighted) == critical,
 					"%s: the dice are gold only on a critical" % where)
 			outcomes_seen[wanted.outcome] = true
 		battle.free()
@@ -381,7 +382,7 @@ func _test_roll_blocks_taps_until_it_ends() -> void:
 	_check(duel.battle.get("is_rolling"), "a tapped attack must start the roll")
 	var d20: DieView = duel.battle.get_node("%AttackDie")
 	var d8: DieView = duel.battle.get_node("%DamageDie")
-	_check(not d20.face_text.is_empty() and not d8.face_text.is_empty(), "both dice must roll")
+	_check(d20.visible and not d8.visible, "only the d20 is thrown at first")
 	_check(label.text.is_empty(), "no words while the dice roll")
 	_check(button.disabled, "End turn must be disabled during the roll")
 	_check(duel.board.attack_cells.is_empty(), "red cells must go when the roll starts")
@@ -406,6 +407,11 @@ func _test_roll_blocks_taps_until_it_ends() -> void:
 	_check(duel.target.health == FULL_HEALTH, "no damage before the die stops")
 	_check(_floating_texts(duel.board).is_empty(), "no floating number before the die stops")
 	duel.attacker.has_acted = true
+
+	while duel.battle.get("is_rolling") and not d8.visible:
+		await get_tree().process_frame
+	_check(duel.battle.get("is_rolling") and d8.visible, "the d8 must be thrown after the d20")
+	_check(d20.spin == 0.0 and d20.hop == 0.0, "the d20 must have landed before the d8")
 
 	await _wait_for_roll(duel.battle)
 	var damage := FULL_HEALTH - duel.target.health
@@ -459,10 +465,19 @@ func _test_flicker_keeps_the_same_dice() -> void:
 func _test_floating_miss_and_critical() -> void:
 	var duel := _start_duel(TINY_FLICKER)
 	duel.target.armor = 100
+	var d20: DieView = duel.battle.get_node("%AttackDie")
+	var d8: DieView = duel.battle.get_node("%DamageDie")
 	duel.attack()
-	await _wait_for_roll(duel.battle)
+	var d8_seen := d8.visible
+	while duel.battle.get("is_rolling"):
+		await get_tree().process_frame
+		d8_seen = d8_seen or d8.visible
+	_check(not d8_seen, "a miss must never throw the d8")
+	_check(d20.visible, "the d20 must stay to be read")
 	var texts := _floating_texts(duel.board)
 	_check(texts.size() == 1 and (texts[0] as Label).text == "Miss", "a miss must float 'Miss'")
+	duel.battle.get_node("%EndTurnButton").pressed.emit()
+	_check(not d20.visible and not d8.visible, "End turn must put the dice away")
 	duel.battle.free()
 
 	# The first match number whose first attack is a natural 20.
@@ -555,7 +570,7 @@ func _test_freeing_during_a_roll() -> void:
 	duel.battle.free()
 
 
-## The game as shipped: +3 to hit, damage is one d8 + 2, and both dice start empty.
+## The game as shipped: +3 to hit, damage is one d8 + 2, and no dice before a roll.
 func _test_scene_dice_defaults() -> void:
 	var battle_scene: PackedScene = load(BATTLE_SCENE_PATH)
 	var battle := battle_scene.instantiate()
@@ -566,5 +581,5 @@ func _test_scene_dice_defaults() -> void:
 	var d20: DieView = battle.get_node("%AttackDie")
 	var d8: DieView = battle.get_node("%DamageDie")
 	_check(d20.sides == 20 and d8.sides == 8, "the screen must show a d20 and a d8")
-	_check(d20.face_text.is_empty() and d8.face_text.is_empty(), "dice start with no number")
+	_check(not d20.visible and not d8.visible, "no dice before anything is rolled")
 	battle.free()

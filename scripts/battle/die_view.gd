@@ -1,15 +1,21 @@
 class_name DieView
 extends Control
 ## One drawn die: a flat shape with the rolled number on it. Placeholder art for now.
-## It only shows the numbers it is given; it never rolls anything.
+## Hidden until it is rolled. It never rolls anything itself: the result is given to it.
 
 const COLOR_FILL := Color(0.26, 0.28, 0.33)
 const COLOR_EDGE := Color(0.75, 0.77, 0.82)
 const COLOR_CRITICAL := Color(1.0, 0.80, 0.2)
-const IDLE_ALPHA: float = 0.45
 const EDGE_WIDTH: float = 3.0
 const NUMBER_FONT_SIZE: int = 34
 const NAME_FONT_SIZE: int = 20
+## Numbers that flash past while the die tumbles. A fixed list: no Rng, so the animation
+## never changes what a match number gives.
+const TUMBLE_FACES: Array[int] = [7, 18, 3, 12, 20, 5, 15, 1, 9, 16]
+const TUMBLE_STEPS: int = 12
+const TUMBLE_SPINS: float = 2.0
+const TUMBLE_BOUNCES: float = 3.0
+const HOP_HEIGHT: float = 14.0
 
 ## Number of sides. 20 is drawn as a d20, anything else as the eight-sided diamond.
 @export var sides: int = 20:
@@ -20,46 +26,53 @@ const NAME_FONT_SIZE: int = 20
 ## What is written on the die. Empty before the first attack.
 var face_text: String = ""
 var highlighted: bool = false
+## Where the shape is in its tumble: turned by `spin` radians, lifted by `hop` pixels.
+var spin: float = 0.0
+var hop: float = 0.0
 
 
-## Show a rolled number; `gold` marks a critical hit.
+## One frame of the roll; `progress` goes from 0 (thrown) to 1 (landed).
+func animate(progress: float) -> void:
+	var left := 1.0 - progress
+	spin = -TAU * TUMBLE_SPINS * left * left # fast at first, upright at the end
+	hop = absf(sin(progress * PI * TUMBLE_BOUNCES)) * HOP_HEIGHT * left
+	var step := int(progress * TUMBLE_STEPS) % TUMBLE_FACES.size()
+	face_text = str(TUMBLE_FACES[step] % sides + 1)
+	highlighted = false
+	show()
+	queue_redraw()
+
+
+## Show the rolled number, at rest; `gold` marks a critical hit.
 func show_face(value: int, gold: bool = false) -> void:
-	_set_look(str(value), gold, 1.0)
-
-
-## A die that did not count, because the attack missed.
-func show_unused() -> void:
-	_set_look("-", false, IDLE_ALPHA)
-
-
-## Before the first attack.
-func show_idle() -> void:
-	_set_look("", false, IDLE_ALPHA)
-
-
-func _set_look(new_text: String, gold: bool, alpha: float) -> void:
-	face_text = new_text
+	face_text = str(value)
 	highlighted = gold
-	modulate.a = alpha
+	spin = 0.0
+	hop = 0.0
+	show()
 	queue_redraw()
 
 
 func _draw() -> void:
 	# The shape fills a square as wide as the control; the die's name goes underneath.
 	var radius := size.x / 2.0 - EDGE_WIDTH
-	var center := Vector2(size.x, size.x) / 2.0
+	var rest := Vector2(size.x, size.x) / 2.0
 	var edge := COLOR_CRITICAL if highlighted else COLOR_EDGE
+	# The shape and its number are drawn around (0, 0), then turned and lifted together.
+	draw_set_transform(rest + Vector2(0.0, -hop), spin)
 	if sides == 20:
-		_draw_d20(center, radius, edge)
+		_draw_d20(Vector2.ZERO, radius, edge)
 	else:
-		_draw_d8(center, radius, edge)
+		_draw_d8(Vector2.ZERO, radius, edge)
 
 	var font := ThemeDB.fallback_font
-	var baseline := Vector2(0.0, center.y + NUMBER_FONT_SIZE * 0.35)
+	var baseline := Vector2(-rest.x, NUMBER_FONT_SIZE * 0.35)
 	draw_string_outline(font, baseline, face_text, HORIZONTAL_ALIGNMENT_CENTER, size.x,
 			NUMBER_FONT_SIZE, 8, Color.BLACK)
 	draw_string(font, baseline, face_text, HORIZONTAL_ALIGNMENT_CENTER, size.x,
 			NUMBER_FONT_SIZE, COLOR_CRITICAL if highlighted else Color.WHITE)
+	# The die's name stays still under it.
+	draw_set_transform(Vector2.ZERO)
 	draw_string(font, Vector2(0.0, size.x + NAME_FONT_SIZE), tr("d%d") % sides,
 			HORIZONTAL_ALIGNMENT_CENTER, size.x, NAME_FONT_SIZE, COLOR_EDGE)
 

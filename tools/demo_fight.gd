@@ -37,14 +37,17 @@ func play() -> void:
 	# Attacks can miss, so restart the dice at a sequence with all three results.
 	autoload("Rng").start_match(DICE_SEED)
 
-	await caption("The enemy attacks: a miss, so the d8 does not count")
+	check(not d20.visible and not d8.visible, "no dice before anything is rolled")
+
+	await caption("The enemy attacks: a miss, so only the d20 is thrown")
 	await tap_cell(fighter.cell)
 	await wait_for_roll()
-	check(d20.face_text == "3" and d8.face_text == "-", "the dice show the miss")
+	check(d20.face_text == "3" and not d8.visible, "only the d20 shows on a miss")
 	check(fighter.health == 10, "a miss takes no health")
 
 	await tap_button("EndTurnButton")
-	await caption("We attack: d8 + 2 damage")
+	check(not d20.visible, "End turn put the dice away")
+	await caption("We attack: the d20 hits, then the d8 is thrown")
 	await tap_cell(fighter.cell)
 	await tap_cell(target.cell)
 	await wait_for_roll()
@@ -59,4 +62,7 @@ func play() -> void:
 	await wait_for_roll()
 	check(d20.face_text == "20" and d8.face_text == "2", "the dice show the critical")
 	check(fighter.health == 2, "(2 + 2) x 2 took 8 health: %d left" % fighter.health)
-	await caption("Both dice stay until the next attack")
+	await caption("The dice stay until the turn ends")
+	await tap_button("EndTurnButton")
+	check(not d20.visible and not d8.visible, "End turn put the dice away")
+	await caption("Gone until the next roll")
